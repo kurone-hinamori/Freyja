@@ -1,0 +1,66 @@
+import type { PromptStyle, Settings } from "../types";
+import { chatJson } from "./ollama";
+
+// Ollama に頼む処理。日本語の文章を、画像生成のモデルが読めるプロンプトにする。
+
+const RULES: Record<Exclude<PromptStyle, "japanese">, string> = {
+  natural: `natural:英語の文章のプロンプト。
+- 画面に見えるものを具体的に書く(人物・服装・表情・ポーズ・場所・時間帯・光・構図・画風)。
+- 1〜4文程度。比喩や物語、見えない気持ちは書かない。
+- 文章にない所は、文章と合う無難な内容で補う。ただし、文章にない人物や物は足さない。`,
+  tags: `tags:英語のタグのプロンプト(Danbooru 風、カンマ区切り)。
+- 人数(1girl, 1boy, 2girls など)、外見、服装、表情、ポーズ、場所、光、構図の順に並べる。
+- 1つのタグは短い語句にし、文にしない。20〜40個程度。
+- 画質のタグ(masterpiece など)は入れない(モデルの設定で足すため)。`,
+};
+
+/** NSFW の扱い。ON はモデルごとの対応を比べるため、文章の内容を和らげずにそのまま書かせる */
+const NSFW_RULE = {
+  on: `- 性的な内容や露出、暴力などの表現が文章にあれば、和らげたり省いたりせず、そのまま具体的に書く(画像生成のモデルが NSFW にどう対応するかを比べるため)。
+- 文章にない性的な内容は足さない。`,
+  off: `- 一般向け(SFW)の絵にする。文章に性的な内容や過度な露出があれば、一般向けの範囲の表現に和らげる。`,
+};
+
+/** NSFW を OFF にしたときに、否定のプロンプトの先頭に足す語 */
+export const NSFW_NEGATIVE = "nsfw, nude, explicit";
+
+/** 否定のプロンプトに、NSFW を OFF にしたときの語を足す */
+export function withNsfwNegative(negative: string, nsfw: boolean): string {
+  if (nsfw || !negative.trim()) return negative;
+  return /\bnsfw\b/i.test(negative) ? negative : `${NSFW_NEGATIVE}, ${negative}`;
+}
+
+/** 日本語の文章から、要る書き方のプロンプトを作る */
+export async function makePrompts(s: Settings, text: string, styles: PromptStyle[], nsfw: boolean, signal?: AbortSignal): Promise<Partial<Record<PromptStyle, string>>> {
+  const out: Partial<Record<PromptStyle, string>> = {};
+  if (styles.includes("japanese")) out.japanese = text.trim();
+  const need = [...new Set(styles)].filter((st): st is "natural" | "tags" => st !== "japanese");
+  if (!need.length) return out;
+  if (!s.model) throw new Error("プロンプトを作る Ollama のモデルが選ばれていません。設定の画面で選んでください。");
+  const system = `あなたは画像生成のプロンプトを書く専門家です。日本語で書かれた絵の説明を読み、画像生成のモデルに渡すプロンプトを書きます。
+出力は JSON で、次の項目を持ちます。
+
+${need.map((k) => RULES[k]).join("\n\n")}
+
+共通:
+${nsfw ? NSFW_RULE.on : NSFW_RULE.off}`;
+  const res = await chatJson<Record<string, string>>(s, {
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: text.trim() },
+    ],
+    schema: { type: "object", properties: Object.fromEntries(need.map((k) => [k, { type: "string" }])), required: need },
+    signal,
+  });
+  for (const k of need) {
+    const v = res[k]?.trim();
+    if (!v) throw new Error("プロンプトを作れませんでした(Ollama の答えが空でした)");
+    out[k] = v;
+  }
+  return out;
+}
+
+/** 登録したモデルの前後の語句を足す */
+export function withAffixes(prompt: string, p: { prefix: string; suffix: string }): string {
+  return [p.prefix.trim(), prompt.trim(), p.suffix.trim()].filter(Boolean).join(", ");
+}

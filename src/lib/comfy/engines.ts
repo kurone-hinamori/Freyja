@@ -1,0 +1,214 @@
+import type { EngineKind, ModelFiles, ModelProfile, PromptStyle, SamplingParams } from "../../types";
+import type { Graph, Link } from "./graph";
+
+// 画像生成のモデルの種類。種類を増やすときは、EngineDef を1つ作って ENGINES に足す。
+
+export type FileKind = keyof Required<ModelFiles>;
+
+export const FILE_LABEL: Record<FileKind, string> = {
+  unet: "拡散モデル(diffusion_models)",
+  clip: "テキストエンコーダー(text_encoders)",
+  vae: "VAE(vae)",
+  ckpt: "チェックポイント(checkpoints)",
+};
+
+/** ComfyUI のどのノードの、どの入力から一覧を取るか */
+export const FILE_SOURCE: Record<FileKind, [string, string]> = {
+  unet: ["UNETLoader", "unet_name"],
+  clip: ["CLIPLoader", "clip_name"],
+  vae: ["VAELoader", "vae_name"],
+  ckpt: ["CheckpointLoaderSimple", "ckpt_name"],
+};
+
+/** 生成に使うファイル(自動で選んだものも含め、決まったもの) */
+export type ResolvedFiles = Partial<Record<FileKind, string>>;
+
+/** ComfyUI に送る内容 */
+export interface ImageRequest {
+  prompt: string;
+  negative: string;
+  /** 仕上がりの大きさ */
+  width: number;
+  height: number;
+  seed: number;
+}
+
+export type Sampling = Required<SamplingParams>;
+
+/** 設定できる範囲(ComfyUI の KSampler が受け付ける範囲より狭くしている) */
+export const SAMPLING_LIMITS = { steps: { min: 1, max: 150 }, cfg: { min: 0, max: 30 } } as const;
+
+export const validSteps = (v: unknown): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= SAMPLING_LIMITS.steps.min && v <= SAMPLING_LIMITS.steps.max;
+export const validCfg = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > SAMPLING_LIMITS.cfg.min && v <= SAMPLING_LIMITS.cfg.max;
+const validName = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+
+/** 設定の値で既定値を上書きする。おかしい値・空の項目は既定値のまま */
+export function resolveSampling(base: Sampling, own: SamplingParams | undefined): Sampling {
+  return {
+    steps: validSteps(own?.steps) ? own.steps : base.steps,
+    cfg: validCfg(own?.cfg) ? own.cfg : base.cfg,
+    sampler: validName(own?.sampler) ? own.sampler : base.sampler,
+    scheduler: validName(own?.scheduler) ? own.scheduler : base.scheduler,
+  };
+}
+
+export const DEFAULT_NEGATIVE = "worst quality, low quality, bad anatomy, extra fingers, watermark, signature, jpeg artifact";
+
+export const PROMPT_STYLE_LABEL: Record<PromptStyle, string> = {
+  natural: "英語の文章",
+  tags: "英語のタグ(カンマ区切り)",
+  japanese: "日本語のまま",
+};
+
+export interface EngineDef {
+  id: EngineKind;
+  label: string;
+  /** 設定の画面に出す説明 */
+  note: string;
+  /** 必要なファイルと、自動で選ぶときの名前の先頭(なければ自分で選ぶ)、見つからないときに示すファイル */
+  files: Partial<Record<FileKind, { prefixes: string[]; need: string; optional?: boolean }>>;
+  /** 否定のプロンプトが効くか */
+  negative: boolean;
+  /** 新しく登録するときのプロンプトの書き方 */
+  promptStyle: PromptStyle;
+  /** ステップ数などを設定できるか(カスタムはワークフローのまま) */
+  sampling?: Sampling;
+  /** 実際に描く大きさ(仕上がりの大きさと違えば、最後に拡大・縮小する) */
+  drawSize: (w: number, h: number, p: ModelProfile) => [number, number];
+  /** 描く部分のワークフロー。描いた画像のノードを返す */
+  build: (g: Graph, f: ResolvedFiles, r: ImageRequest, size: [number, number], sp: Sampling) => Link;
+}
+
+const round = (v: number, step: number) => Math.max(step, Math.round(v / step) * step);
+
+/** 面積が mp メガピクセルになる大きさ(縦横比はそのまま) */
+const toMegapixels = (w: number, h: number, mp: number, step: number): [number, number] => {
+  const k = Math.sqrt((mp * 1_048_576) / (w * h));
+  return [round(w * k, step), round(h * k, step)];
+};
+
+const ksampler = (model: Link, seed: number, sp: Sampling, latent: Link) => ({
+  class_type: "KSampler",
+  inputs: {
+    model,
+    seed,
+    steps: sp.steps,
+    cfg: sp.cfg,
+    sampler_name: sp.sampler,
+    scheduler: sp.scheduler,
+    positive: ["positive", 0],
+    negative: ["negative", 0],
+    latent_image: latent,
+    denoise: 1,
+  },
+});
+
+/** MOSS-Image(公式テンプレートの MOSS-Image: Text to Image と同じ設定。Euros と同じ) */
+const moss: EngineDef = {
+  id: "moss",
+  label: "MOSS-Image",
+  note: "約2MPで描いて仕上がりの大きさにします。ネガティブプロンプトが効きます。",
+  files: {
+    unet: { prefixes: ["moss_image_sft", "moss_image_base"], need: "moss_image_base_int8_convrot.safetensors(models/diffusion_models)" },
+    clip: { prefixes: ["qwen3.5_9b"], need: "qwen3.5_9b_w4a8_gptq.safetensors(models/text_encoders)" },
+    vae: { prefixes: ["flux2-vae"], need: "flux2-vae_small.safetensors(models/vae)" },
+  },
+  negative: true,
+  promptStyle: "natural",
+  sampling: { steps: 25, cfg: 2.5, sampler: "er_sde", scheduler: "simple" },
+  // 約2MPより大きいと崩れやすい
+  drawSize: (w, h) => (w * h > 2_097_152 ? toMegapixels(w, h, 2, 16) : [round(w, 16), round(h, 16)]),
+  build: (g, f, r, [w, h], sp) => {
+    Object.assign(g, {
+      unet: { class_type: "UNETLoader", inputs: { unet_name: f.unet, weight_dtype: "default" } },
+      clip: { class_type: "CLIPLoader", inputs: { clip_name: f.clip, type: "moss_image", device: "default" } },
+      vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
+      positive: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.prompt } },
+      negative: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.negative } },
+      latent: { class_type: "EmptyFlux2LatentImage", inputs: { width: w, height: h, batch_size: 1 } },
+      sampler: ksampler(["unet", 0], r.seed, sp, ["latent", 0]),
+      decode: { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: ["vae", 0] } },
+    } satisfies Graph);
+    return ["decode", 0];
+  },
+};
+
+/** MiniMax-H3-Image(公式テンプレートと同じ:6ステップ、CFG 1、ネガティブなし。Euros と同じ) */
+const minimaxH3: EngineDef = {
+  id: "minimax_h3",
+  label: "MiniMax-H3-Image",
+  note: "約4MPで描いて仕上がりの大きさに縮めます(4MPより小さいと崩れるため)。ネガティブプロンプトは効きません。",
+  files: {
+    unet: { prefixes: ["minimax_h3_image"], need: "minimax_h3_image_pruned_int8_convrot.safetensors(models/diffusion_models)" },
+    clip: { prefixes: ["qwen3vl_32b_minimax_h3"], need: "qwen3vl_32b_minimax_h3_int8_convrot.safetensors(models/text_encoders)" },
+    vae: { prefixes: ["minimax_h3_image_vae"], need: "minimax_h3_image_vae_fp16.safetensors(models/vae)" },
+  },
+  negative: false,
+  promptStyle: "natural",
+  sampling: { steps: 6, cfg: 1, sampler: "euler", scheduler: "simple" },
+  drawSize: (w, h) => {
+    const [dw, dh] = toMegapixels(w, h, 4, 32);
+    return [Math.max(1024, dw), Math.max(1024, dh)];
+  },
+  build: (g, f, r, [w, h], sp) => {
+    Object.assign(g, {
+      unet: { class_type: "UNETLoader", inputs: { unet_name: f.unet, weight_dtype: "default" } },
+      clip: { class_type: "CLIPLoader", inputs: { clip_name: f.clip, type: "minimax", device: "default" } },
+      vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
+      positive: { class_type: "MiniMaxH3ImageConditioning", inputs: { clip: ["clip", 0], vae: ["vae", 0], prompt: r.prompt, width: w, height: h } },
+      negative: { class_type: "ConditioningZeroOut", inputs: { conditioning: ["positive", 0] } },
+      sampler: ksampler(["unet", 0], r.seed, sp, ["positive", 1]),
+      decode: { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: ["vae", 0] } },
+    } satisfies Graph);
+    return ["decode", 0];
+  },
+};
+
+/** チェックポイント1つで動くモデル(SD1.5・SDXL・Illustrious・Pony など) */
+const checkpoint: EngineDef = {
+  id: "checkpoint",
+  label: "チェックポイント(SD1.5 / SDXL など)",
+  note: "checkpoints フォルダーのモデル1つで描きます。描く大きさ(メガピクセル)はモデルに合わせてください(SD1.5 は 0.25、SDXL 系は 1)。",
+  files: {
+    ckpt: { prefixes: [], need: "使うチェックポイント(models/checkpoints)" },
+    vae: { prefixes: [], need: "", optional: true },
+  },
+  negative: true,
+  promptStyle: "tags",
+  sampling: { steps: 28, cfg: 6, sampler: "euler_ancestral", scheduler: "normal" },
+  drawSize: (w, h, p) => toMegapixels(w, h, p.megapixels && p.megapixels > 0 ? p.megapixels : 1, 64),
+  build: (g, f, r, [w, h], sp) => {
+    Object.assign(g, {
+      ckpt: { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: f.ckpt } },
+      positive: { class_type: "CLIPTextEncode", inputs: { clip: ["ckpt", 1], text: r.prompt } },
+      negative: { class_type: "CLIPTextEncode", inputs: { clip: ["ckpt", 1], text: r.negative } },
+      latent: { class_type: "EmptyLatentImage", inputs: { width: w, height: h, batch_size: 1 } },
+      sampler: ksampler(["ckpt", 0], r.seed, sp, ["latent", 0]),
+    } satisfies Graph);
+    // VAE を選んでいなければ、チェックポイントに入っている VAE を使う
+    if (f.vae) g.vae = { class_type: "VAELoader", inputs: { vae_name: f.vae } };
+    g.decode = { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: f.vae ? ["vae", 0] : ["ckpt", 2] } };
+    return ["decode", 0];
+  },
+};
+
+/** ComfyUI で作ったワークフローをそのまま使う(custom.ts で組み立てる) */
+const custom: EngineDef = {
+  id: "custom",
+  label: "カスタム(ワークフローを貼り付け)",
+  note: "ComfyUI の「Export (API)」で書き出した JSON を貼り付けます。{{prompt}} {{negative}} {{seed}} {{width}} {{height}} を入れた所を、比較のたびに置き換えます。",
+  files: {},
+  negative: true,
+  promptStyle: "natural",
+  drawSize: (w, h) => [w, h],
+  build: () => {
+    throw new Error("カスタムのワークフローは custom.ts で組み立てます");
+  },
+};
+
+export const ENGINES: Record<EngineKind, EngineDef> = { moss, minimax_h3: minimaxH3, checkpoint, custom };
+
+export const engineOf = (id: EngineKind | undefined): EngineDef => ENGINES[id ?? "moss"] ?? moss;
+
+export const fileKindsOf = (def: EngineDef) => Object.keys(def.files) as FileKind[];

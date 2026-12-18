@@ -1,0 +1,106 @@
+import { useState } from "react";
+import type { EngineKind, Settings } from "../types";
+import { ENGINES, engineOf, PROMPT_STYLE_LABEL } from "../lib/comfy";
+import { newId, newProfile } from "../lib/storage";
+
+/** 登録したモデルの一覧。順番を変えたり、増やしたり、消したりする */
+export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) => void; onOpen: (id: string) => void; busy: boolean }) {
+  const { settings, onChange } = props;
+  const profiles = settings.profiles;
+  const [engine, setEngine] = useState<EngineKind>("checkpoint");
+
+  const setProfiles = (list: typeof profiles) => onChange({ ...settings, profiles: list });
+
+  const move = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= profiles.length) return;
+    const list = [...profiles];
+    [list[i], list[j]] = [list[j], list[i]];
+    setProfiles(list);
+  };
+
+  const add = () => {
+    const p = newProfile(engine);
+    setProfiles([...profiles, p]);
+    props.onOpen(p.id);
+  };
+
+  const duplicate = (i: number) => {
+    const src = profiles[i];
+    const copy = { ...structuredClone(src), id: newId(), name: `${src.name}のコピー` };
+    setProfiles([...profiles.slice(0, i + 1), copy, ...profiles.slice(i + 1)]);
+  };
+
+  const remove = (i: number) => {
+    if (!window.confirm(`「${profiles[i].name}」の登録を消しますか?(ComfyUI のファイルや、これまでの比較の画像は消えません)`)) return;
+    setProfiles(profiles.filter((_, k) => k !== i));
+  };
+
+  return (
+    <div className="page narrow">
+      <header className="page-head">
+        <h2>モデル</h2>
+      </header>
+      <p className="muted">
+        比較に使う画像生成のモデルを登録します。モデルごとにファイル・ステップ数・プロンプトの書き方などを設定できます。同じモデルを設定違いで複数登録して比べることもできます。
+      </p>
+
+      <section className="card">
+        {profiles.length === 0 && <p className="muted">まだ登録されていません。</p>}
+        <ul className="model-list">
+          {profiles.map((p, i) => {
+            const def = engineOf(p.engine);
+            return (
+              <li key={p.id}>
+                <div className="order">
+                  <button className="small ghost" disabled={i === 0 || props.busy} onClick={() => move(i, -1)} title="上へ">
+                    ▲
+                  </button>
+                  <button className="small ghost" disabled={i === profiles.length - 1 || props.busy} onClick={() => move(i, 1)} title="下へ">
+                    ▼
+                  </button>
+                </div>
+                <button className="model-name" onClick={() => props.onOpen(p.id)}>
+                  <strong>{p.name}</strong>
+                  <span className="muted small-text">
+                    {def.label} · {PROMPT_STYLE_LABEL[p.promptStyle]}
+                    {p.note && ` · ${p.note}`}
+                  </span>
+                </button>
+                <button className="small" onClick={() => props.onOpen(p.id)}>
+                  設定
+                </button>
+                <button className="small" onClick={() => duplicate(i)}>
+                  複製
+                </button>
+                <button className="small" disabled={props.busy} onClick={() => remove(i)}>
+                  削除
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="card">
+        <h3>モデルを登録する</h3>
+        <label className="field">
+          <span>種類</span>
+          <select value={engine} onChange={(e) => setEngine(e.target.value as EngineKind)}>
+            {Object.values(ENGINES).map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.label}
+              </option>
+            ))}
+          </select>
+          <small className="muted">{engineOf(engine).note}</small>
+        </label>
+        <div className="row" style={{ marginBottom: 0 }}>
+          <button className="primary" onClick={add}>
+            登録して設定を開く
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
