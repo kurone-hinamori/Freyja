@@ -126,7 +126,7 @@ function useUrls(images: LabImage[]) {
 }
 
 /** 結果を並べる。押すと大きく表示する */
-export function LabResults(props: { images: LabImage[]; caption?: string; columns?: number }) {
+export function LabResults(props: { images: LabImage[]; caption?: string; columns?: number; actions?: (im: LabImage, i: number) => React.ReactNode }) {
   const urls = useUrls(props.images);
   const [zoom, setZoom] = useState<number | null>(null);
   const [saved, setSaved] = useState("");
@@ -150,6 +150,7 @@ export function LabResults(props: { images: LabImage[]; caption?: string; column
             <figcaption>
               <div className="row tight">
                 <strong className="grow">{im.label}</strong>
+                {props.actions?.(im, i)}
                 <button className="small" onClick={() => void saveImage(im)}>
                   画像を保存
                 </button>

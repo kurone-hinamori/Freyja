@@ -181,15 +181,6 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 .nav-label { font-size: 11px; color: var(--muted); padding: 12px 10px 2px; letter-spacing: 0.1em; }
 .nav-sub .nav { width: 100%; padding-left: 18px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reading { margin-left: 10px; font-size: 13px; font-weight: 400; color: var(--muted); }
-.tabs { display: flex; gap: 0; margin: 8px 0 0; border-bottom: 1px solid var(--line); }
-.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 16px; color: var(--muted); }
-.tabs button:hover:not(:disabled) { color: var(--text); }
-.tabs button.active { border-bottom-color: var(--strong); color: var(--text); font-weight: 600; }
-.tab-body { border-top: none; border-top-left-radius: 0; border-top-right-radius: 0; }
-.drop { display: flex; align-items: center; gap: 10px; border: 1px dashed var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
-.drop.over { border-color: var(--strong); background: var(--hover); }
-.button-like { display: inline-block; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 14px; cursor: pointer; background: var(--panel); }
-.button-like:hover { border-color: var(--strong); }
 .source-preview { display: block; max-width: 100%; max-height: 320px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* 枠(BBOX)の編集。Notos の表紙と同じ見た目:人物=実線、物=破線、文字=点線 */
@@ -206,3 +197,11 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 .art-box-label { position: absolute; left: 2px; top: 1px; right: 12px; font-size: 10px; line-height: 1.3; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .art-box-handle { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; background: #fff; border: 1px solid #111; cursor: nwse-resize; }
 .art-box-detail { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }
+
+/* 専用ページの1ページ構成:オプションのチェックと、編集の元画像 */
+.lab-options { display: grid; gap: 8px; margin: 4px 0 12px; }
+.lab-options .check { align-items: flex-start; }
+.lab-options .check > span { display: flex; flex-direction: column; gap: 2px; }
+.edit-source { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; border: 1px dashed var(--line); border-radius: var(--radius); padding: 10px; margin-bottom: 12px; }
+.edit-source.over { border-color: var(--strong); background: var(--hover); }
+.edit-source .source-preview { margin-bottom: 0; max-height: 240px; }

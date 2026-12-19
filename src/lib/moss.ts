@@ -163,32 +163,20 @@ function drawBranch(g: Graph, id: string, prompt: string | Link, c: MossCommon) 
   g[`${id}Image`] = { class_type: "PreviewImage", inputs: { images: image } };
 }
 
-/** エンハンサーのあり・なしを、同じ seed で描く(compare が false なら、ありだけ) */
-export function enhancerGraph(c: MossCommon, prompt: string, system: string, compare: boolean): Graph {
+/** 同じ seed・同じ大きさで、文ごとに描く(比べる組をまとめて1回で描く)。画像は `${id}Image` に出る */
+export function variantsGraph(c: MossCommon, variants: { id: string; prompt: string }[]): Graph {
   const g: Graph = {};
   loaders(g, c.files);
-  drawBranch(g, "enh", enhancerNodes(g, "upsampler", prompt, system, c.seed), c);
-  if (compare) drawBranch(g, "plain", prompt, c);
+  for (const v of variants) drawBranch(g, v.id, v.prompt, c);
   return g;
 }
 
-/** エンハンサーで文を書き直すだけ(レイアウトの全体の説明を詳しくするため。テンプレートの注意のとおり、枠はエンハンサーに通さない) */
+/** エンハンサーで文を書き直すだけ(書き直した文で描くのは variantsGraph。テンプレートの注意のとおり、枠はエンハンサーに通さない) */
 export function enhanceOnlyGraph(files: ResolvedFiles, prompt: string, system: string, seed: number): Graph {
   const g: Graph = {};
   g.clip = { class_type: "CLIPLoader", inputs: { clip_name: files.clip, type: "moss_image", device: "default" } };
   enhancerNodes(g, "upsampler", prompt, system, seed);
   return g;
-}
-
-/** 枠のあり・なしを、同じ seed で描く(compare が false なら、ありだけ) */
-export function layoutGraph(c: MossCommon, summary: string, boxes: LayoutBox[], compare: boolean): { g: Graph; prompt: string } {
-  const [dw, dh] = mossDrawSize(c.width, c.height);
-  const prompt = layoutPrompt(summary, boxes, dw, dh);
-  const g: Graph = {};
-  loaders(g, c.files);
-  drawBranch(g, "layout", prompt, c);
-  if (compare) drawBranch(g, "plain", summary, c);
-  return { g, prompt };
 }
 
 /** Edit LoRA で描く大きさ(参照画像と同じ約1MP。公式テンプレートと同じ) */
