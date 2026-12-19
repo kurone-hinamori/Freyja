@@ -64,3 +64,27 @@ ${nsfw ? NSFW_RULE.on : NSFW_RULE.off}`;
 export function withAffixes(prompt: string, p: { prefix: string; suffix: string }): string {
   return [p.prefix.trim(), prompt.trim(), p.suffix.trim()].filter(Boolean).join(", ");
 }
+
+/**
+ * 日本語の説明を、画像生成に使う英語に訳す(枠の説明や全体の説明)。
+ * キーごとに訳し、同じキーで返す。文字の枠に描く文字そのものは渡さない(原文のまま描くため)
+ */
+export async function translateTexts(s: Settings, texts: Record<string, string>, nsfw: boolean, signal?: AbortSignal): Promise<Record<string, string>> {
+  const keys = Object.keys(texts).filter((k) => texts[k].trim());
+  if (!keys.length) return {};
+  if (!s.model) throw new Error("訳すための Ollama のモデルが選ばれていません。設定の画面で選んでください。");
+  const system = `あなたは画像生成のプロンプトを書く専門家です。JSON で渡される日本語の説明を、画像生成のモデルに渡す英語に訳します。
+- 項目ごとに、見た目を具体的に書いた自然な英語にする(1〜3文)。意味を足したり省いたりしない。
+- 「」で囲まれた文字は、絵に描く文字なので訳さずそのまま残す。
+${nsfw ? NSFW_RULE.on : NSFW_RULE.off}
+出力は、受け取ったのと同じキーを持つ JSON。`;
+  const res = await chatJson<Record<string, string>>(s, {
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: JSON.stringify(Object.fromEntries(keys.map((k) => [k, texts[k].trim()]))) },
+    ],
+    schema: { type: "object", properties: Object.fromEntries(keys.map((k) => [k, { type: "string" }])), required: keys },
+    signal,
+  });
+  return Object.fromEntries(keys.map((k) => [k, (res[k] ?? "").trim()]));
+}

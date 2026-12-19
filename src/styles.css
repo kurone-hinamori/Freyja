@@ -142,9 +142,22 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 .spinner { width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--strong); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.zoom { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.78); display: grid; place-items: center; padding: 20px; }
-.zoom-body { background: var(--panel); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 94vw; max-height: 94vh; }
-.zoom-body img { max-width: 90vw; max-height: 80vh; object-fit: contain; display: block; margin: 0 auto; }
+/* 拡大表示。画面いっぱいに広げ、画像はウィンドウに収まる最大の大きさにする(クリックで等倍) */
+.zoom { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.88); display: flex; flex-direction: column; }
+.zoom-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.zoom-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px; position: relative; }
+.zoom-stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; user-select: none; }
+/* 倍率を選んだら、画像の大きさは倍率どおり。はみ出したらスクロール(ドラッグでも動かせる) */
+.zoom-stage.scaled { overflow: auto; }
+.zoom-stage.scaled img { max-width: none; max-height: none; object-fit: fill; flex-shrink: 0; }
+.zoom-stage.zoomed { display: grid; place-items: safe center; cursor: grab; }
+.zoom-stage.zoomed:active { cursor: grabbing; }
+.minimap { position: fixed; right: 20px; bottom: 56px; z-index: 51; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); }
+.minimap-body { position: relative; cursor: pointer; touch-action: none; }
+.minimap-body img { display: block; width: 100%; height: 100%; opacity: 0.85; pointer-events: none; user-select: none; }
+.minimap-frame { position: absolute; border: 2px solid #fff; outline: 1px solid #000; background: rgba(255, 255, 255, 0.12); pointer-events: none; }
+.zoom-hint { flex-shrink: 0; padding: 4px 12px; font-size: 11px; color: var(--muted); text-align: center; background: var(--panel); border-top: 1px solid var(--line); }
+.zoom-note { flex-shrink: 0; max-height: 20vh; overflow: auto; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 
 /* ---------------------------------------------------------------- 履歴 */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
@@ -163,3 +176,33 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 .model-list .order button { padding: 0 6px; line-height: 1.2; font-size: 10px; }
 .model-name { flex: 1; min-width: 0; text-align: left; border: none; background: none; display: flex; flex-direction: column; padding: 2px 4px; }
 .model-name:hover:not(:disabled) { background: var(--hover); }
+
+/* ---------------------------------------------------------------- 専用ページ */
+.nav-label { font-size: 11px; color: var(--muted); padding: 12px 10px 2px; letter-spacing: 0.1em; }
+.nav-sub .nav { width: 100%; padding-left: 18px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reading { margin-left: 10px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.tabs { display: flex; gap: 0; margin: 8px 0 0; border-bottom: 1px solid var(--line); }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 16px; color: var(--muted); }
+.tabs button:hover:not(:disabled) { color: var(--text); }
+.tabs button.active { border-bottom-color: var(--strong); color: var(--text); font-weight: 600; }
+.tab-body { border-top: none; border-top-left-radius: 0; border-top-right-radius: 0; }
+.drop { display: flex; align-items: center; gap: 10px; border: 1px dashed var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+.drop.over { border-color: var(--strong); background: var(--hover); }
+.button-like { display: inline-block; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 14px; cursor: pointer; background: var(--panel); }
+.button-like:hover { border-color: var(--strong); }
+.source-preview { display: block; max-width: 100%; max-height: 320px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* 枠(BBOX)の編集。Notos の表紙と同じ見た目:人物=実線、物=破線、文字=点線 */
+.art-bilingual { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.art-bilingual textarea.art-stale { opacity: 0.55; }
+.art-layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 8px 0 12px; }
+.art-layout-side { flex: 1 1 300px; min-width: 0; }
+.art-canvas { position: relative; max-width: 100%; background: repeating-conic-gradient(var(--line) 0 25%, var(--panel) 0 50%) 0 0 / 20px 20px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; touch-action: none; user-select: none; flex-shrink: 0; }
+.art-canvas-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.45; pointer-events: none; }
+.art-box { position: absolute; border: 2px solid #111; outline: 1px solid #fff; background: rgba(17, 17, 17, 0.18); border-radius: 2px; cursor: move; overflow: hidden; }
+.art-box-object { border-style: dashed; }
+.art-box-text { border-style: dotted; background: rgba(255, 255, 255, 0.28); }
+.art-box.selected { border-width: 3px; outline: 2px solid #fff; outline-offset: 0; z-index: 1; }
+.art-box-label { position: absolute; left: 2px; top: 1px; right: 12px; font-size: 10px; line-height: 1.3; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.art-box-handle { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; background: #fff; border: 1px solid #111; cursor: nwse-resize; }
+.art-box-detail { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }

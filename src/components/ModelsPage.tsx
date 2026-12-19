@@ -2,9 +2,10 @@ import { useState } from "react";
 import type { EngineKind, Settings } from "../types";
 import { ENGINES, engineOf, PROMPT_STYLE_LABEL } from "../lib/comfy";
 import { newId, newProfile } from "../lib/storage";
+import { LABS } from "./labs";
 
 /** 登録したモデルの一覧。順番を変えたり、増やしたり、消したりする */
-export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) => void; onOpen: (id: string) => void; busy: boolean }) {
+export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) => void; onOpen: (id: string) => void; onOpenLab: (id: string) => void; busy: boolean }) {
   const { settings, onChange } = props;
   const profiles = settings.profiles;
   const [engine, setEngine] = useState<EngineKind>("checkpoint");
@@ -67,6 +68,11 @@ export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) 
                     {p.note && ` · ${p.note}`}
                   </span>
                 </button>
+                {LABS[p.engine] && (
+                  <button className="small" onClick={() => props.onOpenLab(p.id)} title={LABS[p.engine]!.features}>
+                    専用ページ
+                  </button>
+                )}
                 <button className="small" onClick={() => props.onOpen(p.id)}>
                   設定
                 </button>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { ImageZoom } from "./ImageZoom";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import type { Run, RunResult } from "../types";
@@ -34,16 +35,6 @@ export function ResultGrid(props: {
   const [saved, setSaved] = useState("");
   const shown = run.results.filter((r) => urls[r.profileId]);
 
-  useEffect(() => {
-    if (zoom === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setZoom(null);
-      if (e.key === "ArrowRight") setZoom((z) => (z === null ? z : (z + 1) % shown.length));
-      if (e.key === "ArrowLeft") setZoom((z) => (z === null ? z : (z - 1 + shown.length) % shown.length));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [zoom, shown.length]);
 
   const saveImage = async (r: RunResult) => {
     if (!r.image) return;
@@ -55,7 +46,6 @@ export function ResultGrid(props: {
 
   const done = run.results.filter((r) => r.status === "done").length;
   const style = cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined;
-  const current = zoom !== null ? shown[zoom] : undefined;
 
   return (
     <section>
@@ -140,21 +130,13 @@ export function ResultGrid(props: {
           ))}
         </details>
       )}
-      {current && zoom !== null && (
-        <div className="zoom" onClick={() => setZoom(null)}>
-          <div className="zoom-body" onClick={(e) => e.stopPropagation()}>
-            <div className="row tight">
-              <button onClick={() => setZoom((zoom - 1 + shown.length) % shown.length)}>←</button>
-              <strong className="grow" style={{ textAlign: "center" }}>
-                {current.name}({zoom + 1}/{shown.length})
-              </strong>
-              <button onClick={() => setZoom((zoom + 1) % shown.length)}>→</button>
-              <button onClick={() => setZoom(null)}>閉じる</button>
-            </div>
-            <img src={urls[current.profileId]} alt={current.name} />
-            {current.detail && <div className="muted small-text">{current.detail}</div>}
-          </div>
-        </div>
+      {zoom !== null && (
+        <ImageZoom
+          items={shown.map((r) => ({ url: urls[r.profileId], label: r.name, note: r.detail }))}
+          index={zoom}
+          onIndex={setZoom}
+          onClose={() => setZoom(null)}
+        />
       )}
     </section>
   );

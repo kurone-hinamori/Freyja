@@ -18,6 +18,7 @@ import {
   validCfg,
   validSteps,
 } from "../lib/comfy";
+import { LABS } from "./labs";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -28,7 +29,7 @@ const parseNumber = (v: string) => (v.trim() === "" ? undefined : Number(v));
 const withNames = (list: string[], ...names: (string | undefined)[]) => [...new Set([...names.filter((n): n is string => !!n), ...list])];
 
 /** 登録したモデル1つの設定 */
-export function ProfileEditor(props: { settings: Settings; id: string; onChange: (s: Settings) => void; onBack: () => void }) {
+export function ProfileEditor(props: { settings: Settings; id: string; onChange: (s: Settings) => void; onBack: () => void; onOpenLab: (id: string) => void }) {
   const { settings, onChange } = props;
   const p = settings.profiles.find((x) => x.id === props.id);
   const [lists, setLists] = useState<FileLists | null>(null);
@@ -95,6 +96,11 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
       <header className="page-head">
         <button onClick={props.onBack}>← 一覧</button>
         <h2 className="grow">{p.name || "(名前なし)"}</h2>
+        {LABS[p.engine] && (
+          <button onClick={() => props.onOpenLab(p.id)} title={LABS[p.engine]!.features}>
+            専用ページを開く
+          </button>
+        )}
       </header>
 
       <section className="card">

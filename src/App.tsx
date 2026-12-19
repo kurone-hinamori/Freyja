@@ -11,8 +11,9 @@ import { ProfileEditor } from "./components/ProfileEditor";
 import { SettingsView } from "./components/SettingsView";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { hasLab, LABS } from "./components/labs";
 
-export type View = { kind: "compare" } | { kind: "history" } | { kind: "models" } | { kind: "model"; id: string } | { kind: "settings" };
+export type View = { kind: "compare" } | { kind: "history" } | { kind: "models" } | { kind: "model"; id: string } | { kind: "lab"; id: string } | { kind: "settings" };
 
 export default function App() {
   const [view, setView] = useState<View>({ kind: "compare" });
@@ -21,6 +22,14 @@ export default function App() {
   const [version, setVersion] = useState("");
   const compare = useCompare(settings);
   const saving = useRef<number | undefined>(undefined);
+  /** 開いたことのある専用ページ(画面を移っても入力や結果が消えないよう、隠すだけにする) */
+  const [labs, setLabs] = useState<string[]>([]);
+
+  const open = (target: View) => {
+    if (target.kind === "lab" && !labs.includes(target.id)) setLabs((l) => [...l, target.id]);
+    setView(target);
+  };
+  const labProfiles = settings.profiles.filter(hasLab);
 
   useEffect(() => {
     void loadSettings().then((s) => {
@@ -42,7 +51,7 @@ export default function App() {
   };
 
   const nav = (label: string, target: View, active: boolean) => (
-    <button className={`nav${active ? " active" : ""}`} onClick={() => setView(target)}>
+    <button className={`nav${active ? " active" : ""}`} onClick={() => open(target)}>
       {label}
     </button>
   );
@@ -54,6 +63,12 @@ export default function App() {
         {nav("比較", { kind: "compare" }, view.kind === "compare")}
         {nav("履歴", { kind: "history" }, view.kind === "history")}
         {nav("モデル", { kind: "models" }, view.kind === "models" || view.kind === "model")}
+        {labProfiles.length > 0 && <div className="nav-label">専用ページ</div>}
+        {labProfiles.map((p) => (
+          <div key={p.id} className="nav-sub">
+            {nav(p.name, { kind: "lab", id: p.id }, view.kind === "lab" && view.id === p.id)}
+          </div>
+        ))}
         {compare.busy && (
           <div className="side-run">
             <span className="running small-text">生成中</span>
@@ -75,7 +90,19 @@ export default function App() {
                   <ComparePage settings={settings} onChange={changeSettings} compare={compare} onOpenProfile={(id) => setView({ kind: "model", id })} />
                 </ErrorBoundary>
               </div>
-              {view.kind !== "compare" && (
+              {labs.map((id) => {
+                const p = settings.profiles.find((x) => x.id === id);
+                const Lab = p && LABS[p.engine]?.page;
+                if (!p || !Lab) return null;
+                return (
+                  <div key={`${id}:${p.engine}`} hidden={!(view.kind === "lab" && view.id === id)}>
+                    <ErrorBoundary onBack={() => setView({ kind: "compare" })}>
+                      <Lab settings={settings} profile={p} onOpenSettings={() => setView({ kind: "model", id })} />
+                    </ErrorBoundary>
+                  </div>
+                );
+              })}
+              {view.kind !== "compare" && view.kind !== "lab" && (
                 <ErrorBoundary key={view.kind === "model" ? `model:${view.id}` : view.kind} onBack={() => setView({ kind: "compare" })}>
                   {view.kind === "history" ? (
                     <HistoryPage
@@ -86,9 +113,9 @@ export default function App() {
                       }}
                     />
                   ) : view.kind === "models" ? (
-                    <ModelsPage settings={settings} onChange={changeSettings} busy={compare.busy} onOpen={(id) => setView({ kind: "model", id })} />
+                    <ModelsPage settings={settings} onChange={changeSettings} busy={compare.busy} onOpen={(id) => setView({ kind: "model", id })} onOpenLab={(id) => open({ kind: "lab", id })} />
                   ) : view.kind === "model" ? (
-                    <ProfileEditor settings={settings} id={view.id} onChange={changeSettings} onBack={() => setView({ kind: "models" })} />
+                    <ProfileEditor settings={settings} id={view.id} onChange={changeSettings} onBack={() => setView({ kind: "models" })} onOpenLab={(id) => open({ kind: "lab", id })} />
                   ) : (
                     <SettingsView settings={settings} onChange={changeSettings} />
                   )}

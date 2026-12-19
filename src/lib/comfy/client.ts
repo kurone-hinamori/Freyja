@@ -155,7 +155,7 @@ export function progressText(p: Progress): string {
 
 interface HistoryEntry {
   status?: { status_str?: string; messages?: [string, { exception_message?: string; node_type?: string }][] };
-  outputs?: Record<string, { images?: { filename: string; subfolder: string; type: string }[] }>;
+  outputs?: Record<string, { images?: { filename: string; subfolder: string; type: string }[]; text?: string[] }>;
 }
 
 type Queue = { queue_running: unknown[][]; queue_pending: unknown[][] };
@@ -179,7 +179,11 @@ async function freeOtherModels(s: Url, workflow: Graph, onProgress: (p: Progress
   if (!last) return;
   const before = modelFilesOf(last);
   const now = modelFilesOf(workflow);
-  if (!before.length || before.every((f) => now.includes(f))) return;
+  // 前の作業にしかないファイルと、今回にしかないファイルの両方があるときだけ、別のモデルに切り替わったとみなす
+  // (同じモデルでテキストエンコーダーだけ使う作業などでは外さない)
+  const gone = before.filter((f) => !now.includes(f));
+  const added = now.filter((f) => !before.includes(f));
+  if (!gone.length || !added.length) return;
   onProgress({ phase: "free" });
   const res = await post(s, "/free", { unload_models: true, free_memory: true });
   if (!res.ok) return;
@@ -194,10 +198,29 @@ export async function runWorkflow(
   signal: AbortSignal,
   onProgress: (p: Progress) => void,
 ): Promise<Uint8Array> {
-  if (s.freeBetween !== false) await freeOtherModels(s, built.workflow, onProgress);
+  const out = await runGraph(s, built.workflow, signal, onProgress);
+  const png = out.images[built.output] ?? Object.values(out.images)[0];
+  if (!png) throw new Error("ComfyUI から画像を受け取れませんでした");
+  return png;
+}
+
+/** ComfyUI の出力。ノードの名前ごとの画像(1枚目)と文字(Preview Any) */
+export interface GraphOutputs {
+  images: Record<string, Uint8Array>;
+  texts: Record<string, string>;
+}
+
+/** ワークフローを ComfyUI で動かして、出力をすべて受け取る。中断すると ComfyUI 側の処理も止める */
+export async function runGraph(
+  s: Url & { freeBetween?: boolean },
+  workflow: Graph,
+  signal: AbortSignal,
+  onProgress: (p: Progress) => void,
+): Promise<GraphOutputs> {
+  if (s.freeBetween !== false) await freeOtherModels(s, workflow, onProgress);
   if (signal.aborted) throw new DOMException("中断しました", "AbortError");
 
-  const res = await post(s, "/prompt", { prompt: built.workflow, client_id: "freyja" });
+  const res = await post(s, "/prompt", { prompt: workflow, client_id: "freyja" });
   const sent = (await res.json().catch(() => ({}))) as { prompt_id?: string; error?: { message?: string; details?: string }; node_errors?: Record<string, { errors?: { details?: string }[] }> };
   if (!res.ok || !sent.prompt_id) {
     const nodeError = Object.values(sent.node_errors ?? {})[0]?.errors?.[0]?.details;
@@ -227,13 +250,18 @@ export async function runWorkflow(
         const e = h.status?.messages?.find(([k]) => k === "execution_error")?.[1];
         throw new Error(`画像を作れませんでした:${e?.exception_message?.trim() ?? "ComfyUI のログを確認してください"}`);
       }
-      const im = h.outputs?.[built.output]?.images?.[0] ?? Object.values(h.outputs ?? {}).find((o) => o.images?.length)?.images?.[0];
-      if (!im) throw new Error("ComfyUI から画像を受け取れませんでした");
       onProgress({ phase: "download" });
-      const q = new URLSearchParams({ filename: im.filename, subfolder: im.subfolder, type: im.type });
-      const file = await fetch(`${base(s)}/view?${q}`, { headers: headers(s) });
-      if (!file.ok) throw new Error(`画像を受け取れませんでした(${file.status})`);
-      return new Uint8Array(await file.arrayBuffer());
+      const out: GraphOutputs = { images: {}, texts: {} };
+      for (const [node, o] of Object.entries(h.outputs ?? {})) {
+        if (o.text?.length) out.texts[node] = o.text.join("\n");
+        const im = o.images?.[0];
+        if (!im) continue;
+        const q = new URLSearchParams({ filename: im.filename, subfolder: im.subfolder, type: im.type });
+        const file = await fetch(`${base(s)}/view?${q}`, { headers: headers(s) });
+        if (!file.ok) throw new Error(`画像を受け取れませんでした(${file.status})`);
+        out.images[node] = new Uint8Array(await file.arrayBuffer());
+      }
+      return out;
     }
     if (Date.now() - checked > 3_000) {
       checked = Date.now();
@@ -261,4 +289,46 @@ export async function runWorkflow(
     onProgress(ahead > 0 ? { phase: "queued", ahead, seconds } : { phase: "running", seconds });
     await sleep(1000, signal);
   }
+}
+
+// ---------------------------------------------------------------- 画像のアップロード・LoRA・テンプレート
+
+/** 画像を ComfyUI の input フォルダーに送る(同じ名前なら上書きする)。ComfyUI での名前を返す */
+export async function uploadImage(s: Url, name: string, bytes: Uint8Array): Promise<string> {
+  const form = new FormData();
+  const type = /\.jpe?g$/i.test(name) ? "image/jpeg" : /\.webp$/i.test(name) ? "image/webp" : "image/png";
+  form.append("image", new Blob([bytes as BlobPart], { type }), name);
+  form.append("subfolder", "freyja");
+  form.append("overwrite", "true");
+  const { "Content-Type": _, ...rest } = headers(s);
+  const res = await fetch(`${base(s)}/upload/image`, { method: "POST", headers: rest, body: form });
+  if (!res.ok) throw new Error(`画像を ComfyUI に送れませんでした(${res.status})`);
+  const out = (await res.json()) as { name: string; subfolder?: string };
+  return out.subfolder ? `${out.subfolder}/${out.name}` : out.name;
+}
+
+/** LoRA のファイルの一覧 */
+export const comfyLoraList = (s: Url) => optionsOf(s, "LoraLoaderModelOnly", "lora_name").catch(() => [] as string[]);
+
+/** ComfyUI にそのノードがあるか */
+export async function hasNodes(s: Url, names: string[]): Promise<Record<string, boolean>> {
+  const found = await Promise.all(names.map((n) => getJson<Record<string, unknown>>(s, `/object_info/${n}`).then((j) => n in j, () => false)));
+  return Object.fromEntries(names.map((n, i) => [n, found[i]]));
+}
+
+interface UiNode {
+  type: string;
+  widgets_values?: unknown[];
+}
+
+/**
+ * ComfyUI の公式テンプレートの中の、長い文字の値を取り出す(プロンプトアップサンプラーのシステムプロンプトなど)。
+ * アプリには写さず、ComfyUI に入っているテンプレートから読む(ComfyUI を更新すると新しい版になる)
+ */
+export async function templateText(s: Url, template: string, startsWith: string): Promise<string> {
+  const j = await getJson<{ nodes?: UiNode[]; definitions?: { subgraphs?: { nodes?: UiNode[] }[] } }>(s, `/templates/${template}.json`);
+  const nodes = [...(j.nodes ?? []), ...(j.definitions?.subgraphs ?? []).flatMap((g) => g.nodes ?? [])];
+  const text = nodes.flatMap((n) => n.widgets_values ?? []).find((v): v is string => typeof v === "string" && v.startsWith(startsWith));
+  if (!text) throw new Error(`ComfyUI のテンプレート ${template} に、必要な設定が見つかりません。ComfyUI を更新してください`);
+  return text;
 }
