@@ -1,6 +1,6 @@
 [package]
 name = "freyja"
-version = "0.1.0"
+version = "0.1.1"
 description = "ComfyUI の画像生成モデルを同じ条件で比べるデスクトップアプリ"
 authors = ["kurone-hinamori"]
 edition = "2021"

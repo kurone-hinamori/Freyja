@@ -4,7 +4,7 @@ import { comfyLoraList, runGraph, templateText, uploadImage } from "../../lib/co
 import { editGraph, editSize, enhanceOnlyGraph, enhancerGraph, type LayoutBox, layoutGraph, staleBox, UPSAMPLER_START, UPSAMPLER_TEMPLATE } from "../../lib/moss";
 import { translateTexts } from "../../lib/prompts";
 import { useLabJob } from "../../lib/useLabJob";
-import { DEFAULT_LAB_INPUT, LabControls, type LabImage, type LabInput, LabResults, nextSeed } from "./LabParts";
+import { BatchSelect, batchImages, DEFAULT_LAB_INPUT, LabControls, type LabImage, type LabInput, LabResults, nextSeed } from "./LabParts";
 import { LayoutEditor } from "./LayoutEditor";
 
 type Tab = "enhancer" | "layout" | "edit";
@@ -49,7 +49,7 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
   // ---------------------------------------------------------------- エンハンサー
   const [enhText, setEnhText] = useState("");
   const [enhCompare, setEnhCompare] = useState(true);
-  const [enhResult, setEnhResult] = useState<{ caption: string; images: LabImage[]; seed: number } | null>(null);
+  const [enhResult, setEnhResult] = useState<{ caption: string; images: LabImage[]; seed: number; pairs: boolean } | null>(null);
 
   const runEnhancer = () =>
     job.run(input.nsfw, async (c) => {
@@ -58,13 +58,14 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
       c.status("エンハンサーのシステムプロンプトを ComfyUI のテンプレートから読んでいます");
       const system = await upsamplerPrompt(settings);
       await c.beforeImage();
-      const g = enhancerGraph({ files: c.files, sp: c.sp, seed, width: input.width, height: input.height, negative: c.negative }, enhText, system, enhCompare);
+      const g = enhancerGraph({ files: c.files, sp: c.sp, seed, width: input.width, height: input.height, negative: c.negative, batch: input.batch }, enhText, system, enhCompare);
       const out = await runGraph(settings, g, c.signal, c.progress);
       const caption = out.texts.upsamplerText ?? "";
-      const images: LabImage[] = [];
-      if (out.images.enhImage) images.push({ label: "エンハンサーあり", png: out.images.enhImage, note: caption });
-      if (out.images.plainImage) images.push({ label: "エンハンサーなし", png: out.images.plainImage, note: enhText });
-      setEnhResult({ caption, images, seed });
+      const images = batchImages([
+        { label: "エンハンサーあり", images: out.batches.enhImage, note: caption },
+        { label: "エンハンサーなし", images: out.batches.plainImage, note: enhText },
+      ]);
+      setEnhResult({ caption, images, seed, pairs: enhCompare });
     });
 
   // ---------------------------------------------------------------- レイアウト
@@ -74,7 +75,7 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
   const [boxes, setBoxes] = useState<LayoutBox[]>([]);
   const [layoutCompare, setLayoutCompare] = useState(true);
   const [useBackdrop, setUseBackdrop] = useState(true);
-  const [layoutResult, setLayoutResult] = useState<{ images: LabImage[]; prompt: string; seed: number } | null>(null);
+  const [layoutResult, setLayoutResult] = useState<{ images: LabImage[]; prompt: string; seed: number; pairs: boolean } | null>(null);
   const summaryStale = !!summaryJa.trim() && summaryJa !== summaryFrom;
 
   /** 直した日本語を英語に訳す(全体の説明と枠の説明) */
@@ -121,12 +122,13 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
       const seed = nextSeed(input);
       setSeed(seed);
       await c.beforeImage();
-      const { g, prompt } = layoutGraph({ files: c.files, sp: c.sp, seed, width: input.width, height: input.height, negative: c.negative }, t.summary, t.boxes, layoutCompare);
+      const { g, prompt } = layoutGraph({ files: c.files, sp: c.sp, seed, width: input.width, height: input.height, negative: c.negative, batch: input.batch }, t.summary, t.boxes, layoutCompare);
       const out = await runGraph(settings, g, c.signal, c.progress);
-      const images: LabImage[] = [];
-      if (out.images.layoutImage) images.push({ label: "枠あり", png: out.images.layoutImage });
-      if (out.images.plainImage) images.push({ label: "枠なし(全体の説明だけ)", png: out.images.plainImage, note: t.summary });
-      setLayoutResult({ images, prompt, seed });
+      const images = batchImages([
+        { label: "枠あり", images: out.batches.layoutImage },
+        { label: "枠なし(全体の説明だけ)", images: out.batches.plainImage, note: t.summary },
+      ]);
+      setLayoutResult({ images, prompt, seed, pairs: layoutCompare });
     });
 
   const backdropBytes = useBackdrop ? layoutResult?.images[0]?.png : undefined;
@@ -168,13 +170,13 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
       const name = await uploadImage(settings, `edit_source${ext}`, source.bytes);
       await c.beforeImage();
       const size = editSize(...source.size);
-      const out = await runGraph(settings, editGraph({ files: c.files, seed, negative: c.negative }, name, size, instruction, lora), c.signal, c.progress);
-      if (!out.images.editImage) throw new Error("ComfyUI から画像を受け取れませんでした");
-      setEditResult({ images: [{ label: "元の画像", png: source.bytes }, { label: "編集後", png: out.images.editImage, note: instruction }], seed });
+      const out = await runGraph(settings, editGraph({ files: c.files, seed, negative: c.negative, batch: input.batch }, name, size, instruction, lora), c.signal, c.progress);
+      if (!out.batches.editImage?.length) throw new Error("ComfyUI から画像を受け取れませんでした");
+      setEditResult({ images: [{ label: "元の画像", png: source.bytes }, ...batchImages([{ label: "編集後", images: out.batches.editImage, note: instruction }])], seed });
     });
 
-  const continueEdit = async () => {
-    const png = editResult?.images[1]?.png;
+  const continueEdit = async (i: number) => {
+    const png = editResult?.images[i]?.png;
     if (!png) return;
     setSource({ name: "edited.png", bytes: png, size: await imageSize(png) });
     setEditResult(null);
@@ -183,15 +185,18 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
   // ---------------------------------------------------------------- 画面
   const busy = job.busy;
   const stopOr = (label: string, disabled: boolean, run: () => void) =>
-    busy ? (
-      <button className="primary big" onClick={job.stop}>
-        中断
-      </button>
-    ) : (
-      <button className="primary big" disabled={disabled} onClick={run}>
-        {label}
-      </button>
-    );
+    <>
+      <BatchSelect value={input.batch} disabled={busy} onChange={(batch) => setInput((i) => ({ ...i, batch }))} />
+      {busy ? (
+        <button className="primary big" onClick={job.stop}>
+          中断
+        </button>
+      ) : (
+        <button className="primary big" disabled={disabled} onClick={run}>
+          {label}
+        </button>
+      )}
+    </>;
 
   return (
     <div className="page">
@@ -324,10 +329,23 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
             </label>
             <div className="row" style={{ marginBottom: 0 }}>
               {stopOr("編集する", !source || !lora || !instruction.trim(), () => void runEdit())}
-              {editResult && (
-                <button disabled={busy} onClick={() => void continueEdit()}>
+              {editResult && editResult.images.length === 2 && (
+                <button disabled={busy} onClick={() => void continueEdit(1)}>
                   編集後の画像を元にして続ける
                 </button>
+              )}
+              {editResult && editResult.images.length > 2 && (
+                <label className="field inline">
+                  <span>続ける元</span>
+                  <select value="" disabled={busy} onChange={(e) => e.target.value && void continueEdit(Number(e.target.value))}>
+                    <option value="">編集後の画像を選ぶ</option>
+                    {editResult.images.slice(1).map((im, i) => (
+                      <option key={i} value={i + 1}>
+                        {im.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
             </div>
           </>
@@ -337,10 +355,10 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
         {job.error && <p className="error" style={{ marginBottom: 0 }}>{job.error}</p>}
       </section>
 
-      {tab === "enhancer" && enhResult && <LabResults images={enhResult.images} caption={`seed ${enhResult.seed} · ${input.width}×${input.height}`} />}
+      {tab === "enhancer" && enhResult && <LabResults images={enhResult.images} columns={enhResult.pairs && enhResult.images.length > 1 ? 2 : undefined} caption={`seed ${enhResult.seed} · ${input.width}×${input.height} · ${enhResult.pairs ? "左:エンハンサーあり、右:なし" : "エンハンサーあり"}`} />}
       {tab === "layout" && layoutResult && (
         <>
-          <LabResults images={layoutResult.images} caption={`seed ${layoutResult.seed} · ${input.width}×${input.height}`} />
+          <LabResults images={layoutResult.images} columns={layoutResult.pairs && layoutResult.images.length > 1 ? 2 : undefined} caption={`seed ${layoutResult.seed} · ${input.width}×${input.height} · ${layoutResult.pairs ? "左:枠あり、右:枠なし" : "枠あり"}`} />
           <details className="prompt">
             <summary>枠ありで渡したプロンプト(MOSS-Image のレイアウトの JSON)</summary>
             <pre className="box">{(() => {

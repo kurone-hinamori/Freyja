@@ -12,9 +12,42 @@ export interface LabInput {
   width: number;
   height: number;
   nsfw: boolean;
+  /** 一度に描く枚数(ComfyUI のバッチサイズ) */
+  batch: number;
 }
 
-export const DEFAULT_LAB_INPUT: LabInput = { seed: 1, randomSeed: true, width: 1024, height: 1024, nsfw: false };
+export const DEFAULT_LAB_INPUT: LabInput = { seed: 1, randomSeed: true, width: 1024, height: 1024, nsfw: false, batch: 4 };
+
+/** 枚数(バッチサイズ)の選択。生成のボタンの左に置く */
+export function BatchSelect(props: { value: number; onChange: (n: number) => void; disabled?: boolean }) {
+  return (
+    <label className="field inline" title="ComfyUI のバッチサイズ。同じ seed から、この枚数を一度に描きます">
+      <span>枚数</span>
+      <select value={props.value} disabled={props.disabled} onChange={(e) => props.onChange(Number(e.target.value))}>
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/**
+ * バッチの画像を結果の並びにする。比べる組(あり・なしなど)は、同じ番号の画像が横に並ぶよう交互に入れる
+ */
+export function batchImages(groups: { label: string; images?: Uint8Array[]; note?: string }[]): LabImage[] {
+  const present = groups.filter((g) => g.images?.length);
+  const n = Math.max(0, ...present.map((g) => g.images!.length));
+  const out: LabImage[] = [];
+  for (let i = 0; i < n; i++)
+    for (const g of present) {
+      const png = g.images![i];
+      if (png) out.push({ label: n > 1 ? `${g.label} #${i + 1}` : g.label, png, note: g.note });
+    }
+  return out;
+}
 
 const SIZES: { label: string; w: number; h: number }[] = [
   { label: "正方形", w: 1024, h: 1024 },
@@ -93,7 +126,7 @@ function useUrls(images: LabImage[]) {
 }
 
 /** 結果を並べる。押すと大きく表示する */
-export function LabResults(props: { images: LabImage[]; caption?: string }) {
+export function LabResults(props: { images: LabImage[]; caption?: string; columns?: number }) {
   const urls = useUrls(props.images);
   const [zoom, setZoom] = useState<number | null>(null);
   const [saved, setSaved] = useState("");
@@ -110,7 +143,7 @@ export function LabResults(props: { images: LabImage[]; caption?: string }) {
     <section>
       {props.caption && <p className="muted small-text">{props.caption}</p>}
       {saved && <p className="muted small-text">{saved}</p>}
-      <div className="results" style={{ gridTemplateColumns: `repeat(${Math.min(props.images.length, 3)}, minmax(0, 1fr))` }}>
+      <div className="results" style={{ gridTemplateColumns: `repeat(${props.columns ?? Math.min(props.images.length, 4)}, minmax(0, 1fr))` }}>
         {props.images.map((im, i) => (
           <figure key={i} className="result">
             <div className="result-image">{urls[i] && <img src={urls[i]} alt={im.label} onClick={() => setZoom(i)} />}</div>

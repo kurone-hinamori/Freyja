@@ -204,9 +204,10 @@ export async function runWorkflow(
   return png;
 }
 
-/** ComfyUI の出力。ノードの名前ごとの画像(1枚目)と文字(Preview Any) */
+/** ComfyUI の出力。ノードの名前ごとの画像(1枚目)・画像のすべて(バッチ)・文字(Preview Any) */
 export interface GraphOutputs {
   images: Record<string, Uint8Array>;
+  batches: Record<string, Uint8Array[]>;
   texts: Record<string, string>;
 }
 
@@ -251,15 +252,16 @@ export async function runGraph(
         throw new Error(`画像を作れませんでした:${e?.exception_message?.trim() ?? "ComfyUI のログを確認してください"}`);
       }
       onProgress({ phase: "download" });
-      const out: GraphOutputs = { images: {}, texts: {} };
+      const out: GraphOutputs = { images: {}, batches: {}, texts: {} };
       for (const [node, o] of Object.entries(h.outputs ?? {})) {
         if (o.text?.length) out.texts[node] = o.text.join("\n");
-        const im = o.images?.[0];
-        if (!im) continue;
-        const q = new URLSearchParams({ filename: im.filename, subfolder: im.subfolder, type: im.type });
-        const file = await fetch(`${base(s)}/view?${q}`, { headers: headers(s) });
-        if (!file.ok) throw new Error(`画像を受け取れませんでした(${file.status})`);
-        out.images[node] = new Uint8Array(await file.arrayBuffer());
+        for (const im of o.images ?? []) {
+          const q = new URLSearchParams({ filename: im.filename, subfolder: im.subfolder, type: im.type });
+          const file = await fetch(`${base(s)}/view?${q}`, { headers: headers(s) });
+          if (!file.ok) throw new Error(`画像を受け取れませんでした(${file.status})`);
+          (out.batches[node] ??= []).push(new Uint8Array(await file.arrayBuffer()));
+        }
+        if (out.batches[node]?.length) out.images[node] = out.batches[node][0];
       }
       return out;
     }

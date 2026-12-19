@@ -91,7 +91,11 @@ export interface MossCommon {
   width: number;
   height: number;
   negative: string;
+  /** 一度に描く枚数(ComfyUI のバッチサイズ。省略は1) */
+  batch?: number;
 }
+
+const batchOf = (c: { batch?: number }) => Math.min(10, Math.max(1, Math.floor(c.batch ?? 1)));
 
 /** MOSS-Image で実際に描く大きさ(約2MPまで) */
 export const mossDrawSize = (w: number, h: number) => ENGINES.moss.drawSize(w, h, {} as never);
@@ -132,7 +136,7 @@ function enhancerNodes(g: Graph, id: string, prompt: string, system: string, see
 function drawBranch(g: Graph, id: string, prompt: string | Link, c: MossCommon) {
   const [dw, dh] = mossDrawSize(c.width, c.height);
   if (!g.negative) g.negative = { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: c.negative } };
-  if (!g.latent) g.latent = { class_type: "EmptyFlux2LatentImage", inputs: { width: dw, height: dh, batch_size: 1 } };
+  if (!g.latent) g.latent = { class_type: "EmptyFlux2LatentImage", inputs: { width: dw, height: dh, batch_size: batchOf(c) } };
   g[`${id}Pos`] = { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: prompt } };
   g[`${id}Sampler`] = {
     class_type: "KSampler",
@@ -159,7 +163,7 @@ function drawBranch(g: Graph, id: string, prompt: string | Link, c: MossCommon) 
   g[`${id}Image`] = { class_type: "PreviewImage", inputs: { images: image } };
 }
 
-/** エンハンサーのあり・なしを、同じ seed で1枚ずつ描く(compare が false なら、ありだけ) */
+/** エンハンサーのあり・なしを、同じ seed で描く(compare が false なら、ありだけ) */
 export function enhancerGraph(c: MossCommon, prompt: string, system: string, compare: boolean): Graph {
   const g: Graph = {};
   loaders(g, c.files);
@@ -176,7 +180,7 @@ export function enhanceOnlyGraph(files: ResolvedFiles, prompt: string, system: s
   return g;
 }
 
-/** 枠のあり・なしを、同じ seed で1枚ずつ描く(compare が false なら、ありだけ) */
+/** 枠のあり・なしを、同じ seed で描く(compare が false なら、ありだけ) */
 export function layoutGraph(c: MossCommon, summary: string, boxes: LayoutBox[], compare: boolean): { g: Graph; prompt: string } {
   const [dw, dh] = mossDrawSize(c.width, c.height);
   const prompt = layoutPrompt(summary, boxes, dw, dh);
@@ -208,7 +212,7 @@ export function editGraph(c: Omit<MossCommon, "sp" | "width" | "height">, image:
   });
   g.positive = encode(instruction);
   g.negative = encode(c.negative);
-  g.latent = { class_type: "EmptyFlux2LatentImage", inputs: { width: size[0], height: size[1], batch_size: 1 } };
+  g.latent = { class_type: "EmptyFlux2LatentImage", inputs: { width: size[0], height: size[1], batch_size: batchOf(c) } };
   g.sampler = {
     class_type: "KSampler",
     inputs: { model: ["slg", 0], seed: c.seed, steps: 30, cfg: 4, sampler_name: "euler", scheduler: "normal", positive: ["positive", 0], negative: ["negative", 0], latent_image: ["latent", 0], denoise: 1 },
