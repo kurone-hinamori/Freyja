@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { CompareInput, ModelProfile, PromptStyle, Run, RunResult, Settings } from "../types";
-import { buildWorkflow, comfyFileLists, DEFAULT_NEGATIVE, engineOf, type FileLists, progressText, resolveFiles, runWorkflow } from "./comfy";
+import { buildWorkflow, comfyFileLists, type FileLists, negativeOf, progressText, resolveFiles, runWorkflow } from "./comfy";
 import { makePrompts, withAffixes, withNsfwNegative } from "./prompts";
 import { sameMachine, unloadModel } from "./ollama";
 import { newId, saveRun, saveRunFile } from "./storage";
@@ -23,10 +23,9 @@ export interface CompareState {
 
 /** プロンプトの書き方ごとの、モデルに渡すプロンプトと否定のプロンプト */
 function promptFor(p: ModelProfile, prompts: Run["prompts"], nsfw: boolean) {
-  const def = engineOf(p.engine);
   return {
     prompt: withAffixes(prompts[p.promptStyle] ?? "", p),
-    negative: def.negative ? withNsfwNegative(p.negative.trim() || DEFAULT_NEGATIVE, nsfw) : "",
+    negative: withNsfwNegative(negativeOf(p), nsfw),
   };
 }
 

@@ -257,7 +257,7 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
         {def.negative ? (
           <label className="field">
             <span>否定のプロンプト(空なら既定)</span>
-            <textarea className="en" rows={2} value={p.negative} placeholder={DEFAULT_NEGATIVE} onChange={(e) => update({ negative: e.target.value })} />
+            <textarea className="en" rows={2} value={p.negative} placeholder={def.defaultNegative ?? DEFAULT_NEGATIVE} onChange={(e) => update({ negative: e.target.value })} />
           </label>
         ) : (
           <p className="muted small-text" style={{ margin: 0 }}>

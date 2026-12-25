@@ -58,6 +58,7 @@ export const DEFAULT_NEGATIVE = "worst quality, low quality, bad anatomy, extra 
 export const PROMPT_STYLE_LABEL: Record<PromptStyle, string> = {
   natural: "英語の文章",
   tags: "英語のタグ(カンマ区切り)",
+  hybrid: "英語のタグ+短い文章",
   japanese: "日本語のまま",
 };
 
@@ -70,6 +71,8 @@ export interface EngineDef {
   files: Partial<Record<FileKind, { prefixes: string[]; need: string; optional?: boolean }>>;
   /** 否定のプロンプトが効くか */
   negative: boolean;
+  /** 否定のプロンプトの既定(省略は DEFAULT_NEGATIVE) */
+  defaultNegative?: string;
   /** 新しく登録するときのプロンプトの書き方 */
   promptStyle: PromptStyle;
   /** ステップ数などを設定できるか(カスタムはワークフローのまま) */
@@ -165,6 +168,44 @@ const minimaxH3: EngineDef = {
   },
 };
 
+/**
+ * Anima-Gem-2.9B(アニメ調)。構成は ComfyUI の公式テンプレートの Anima Base v1 と同じで、
+ * ステップ数などと否定のプロンプトはモデルカード(aivv73/Anima-Gem-2.9B の v3)の推奨値
+ */
+const anima: EngineDef = {
+  id: "anima",
+  label: "Anima-Gem-2.9B",
+  note: "アニメ調専用のモデルです。約1MPで描いて仕上がりの大きさにします。ネガティブプロンプトが効きます。非商用ライセンスです。",
+  files: {
+    unet: { prefixes: ["Anima-Gem-2.9B-v3.", "Anima-Gem-2.9B-v3", "Anima-Gem-2.9B-v"], need: "Anima-Gem-2.9B-v3.safetensors(models/diffusion_models)" },
+    clip: { prefixes: ["qwen_3_06b"], need: "qwen_3_06b_base.safetensors(models/text_encoders)" },
+    vae: { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" },
+  },
+  negative: true,
+  defaultNegative:
+    "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes",
+  promptStyle: "hybrid",
+  sampling: { steps: 30, cfg: 4.5, sampler: "euler", scheduler: "sgm_uniform" },
+  // 推奨の大きさは約1MP。近ければそのまま描き、離れていれば1MPで描いて拡大・縮小する
+  drawSize: (w, h) => {
+    const mp = (w * h) / 1_048_576;
+    return mp >= 0.85 && mp <= 1.15 ? [round(w, 16), round(h, 16)] : toMegapixels(w, h, 1, 16);
+  },
+  build: (g, f, r, [w, h], sp) => {
+    Object.assign(g, {
+      unet: { class_type: "UNETLoader", inputs: { unet_name: f.unet, weight_dtype: "default" } },
+      clip: { class_type: "CLIPLoader", inputs: { clip_name: f.clip, type: "stable_diffusion", device: "default" } },
+      vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
+      positive: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.prompt } },
+      negative: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.negative } },
+      latent: { class_type: "EmptyLatentImage", inputs: { width: w, height: h, batch_size: 1 } },
+      sampler: ksampler(["unet", 0], r.seed, sp, ["latent", 0]),
+      decode: { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: ["vae", 0] } },
+    } satisfies Graph);
+    return ["decode", 0];
+  },
+};
+
 /** チェックポイント1つで動くモデル(SD1.5・SDXL・Illustrious・Pony など) */
 const checkpoint: EngineDef = {
   id: "checkpoint",
@@ -207,8 +248,14 @@ const custom: EngineDef = {
   },
 };
 
-export const ENGINES: Record<EngineKind, EngineDef> = { moss, minimax_h3: minimaxH3, checkpoint, custom };
+export const ENGINES: Record<EngineKind, EngineDef> = { moss, minimax_h3: minimaxH3, anima, checkpoint, custom };
 
 export const engineOf = (id: EngineKind | undefined): EngineDef => ENGINES[id ?? "moss"] ?? moss;
+
+/** モデルの否定のプロンプト(空なら種類の既定)。効かないモデルでは空 */
+export const negativeOf = (p: Pick<ModelProfile, "engine" | "negative">): string => {
+  const def = engineOf(p.engine);
+  return def.negative ? p.negative.trim() || def.defaultNegative || DEFAULT_NEGATIVE : "";
+};
 
 export const fileKindsOf = (def: EngineDef) => Object.keys(def.files) as FileKind[];

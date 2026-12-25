@@ -12,6 +12,11 @@ const RULES: Record<Exclude<PromptStyle, "japanese">, string> = {
 - 人数(1girl, 1boy, 2girls など)、外見、服装、表情、ポーズ、場所、光、構図の順に並べる。
 - 1つのタグは短い語句にし、文にしない。20〜40個程度。
 - 画質のタグ(masterpiece など)は入れない(モデルの設定で足すため)。`,
+  hybrid: `hybrid:英語のタグと短い文章を組み合わせたプロンプト。
+- 前半は Danbooru 風のタグをカンマ区切りで並べる(人数、キャラクター名と作品名、外見、服装、表情、ポーズの順)。小文字で、アンダースコアの代わりに空白を使う。10〜25個程度。
+- キャラクター名は、文章に書かれているときだけ入れ、作品名のタグと組にする。
+- 後半は、場所・光・構図・雰囲気を書いた英語の短い文章(1〜2文)。タグと食い違わせない。
+- 画質のタグ(masterpiece など)や画家の名前は入れない。`,
 };
 
 /** NSFW の扱い。ON はモデルごとの対応を比べるため、文章の内容を和らげずにそのまま書かせる */
@@ -34,7 +39,7 @@ export function withNsfwNegative(negative: string, nsfw: boolean): string {
 export async function makePrompts(s: Settings, text: string, styles: PromptStyle[], nsfw: boolean, signal?: AbortSignal): Promise<Partial<Record<PromptStyle, string>>> {
   const out: Partial<Record<PromptStyle, string>> = {};
   if (styles.includes("japanese")) out.japanese = text.trim();
-  const need = [...new Set(styles)].filter((st): st is "natural" | "tags" => st !== "japanese");
+  const need = [...new Set(styles)].filter((st): st is Exclude<PromptStyle, "japanese"> => st !== "japanese");
   if (!need.length) return out;
   if (!s.model) throw new Error("プロンプトを作る Ollama のモデルが選ばれていません。設定の画面で選んでください。");
   const system = `あなたは画像生成のプロンプトを書く専門家です。日本語で書かれた絵の説明を読み、画像生成のモデルに渡すプロンプトを書きます。

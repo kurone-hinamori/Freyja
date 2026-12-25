@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { ModelProfile, Settings } from "../types";
-import { comfyFileLists, DEFAULT_NEGATIVE, engineOf, type Progress, progressText, resolveFiles, resolveSampling, type ResolvedFiles, type Sampling } from "./comfy";
+import { comfyFileLists, engineOf, negativeOf, type Progress, progressText, resolveFiles, resolveSampling, type ResolvedFiles, type Sampling } from "./comfy";
 import { sameMachine, unloadModel } from "./ollama";
 import { withNsfwNegative } from "./prompts";
 
@@ -42,7 +42,7 @@ export function useLabJob(settings: Settings, profile: ModelProfile) {
         signal: ctrl.signal,
         files: resolveFiles(profile, lists),
         sp: resolveSampling(def.sampling!, profile.sampling),
-        negative: def.negative ? withNsfwNegative(profile.negative.trim() || DEFAULT_NEGATIVE, nsfw) : "",
+        negative: withNsfwNegative(negativeOf(profile), nsfw),
         status: setStatus,
         progress: (p) => setStatus(progressText(p)),
         beforeImage: async () => {

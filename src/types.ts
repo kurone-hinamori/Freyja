@@ -1,8 +1,8 @@
 /** 画像生成のモデルの種類(ワークフローの組み立て方) */
-export type EngineKind = "moss" | "minimax_h3" | "checkpoint" | "custom";
+export type EngineKind = "moss" | "minimax_h3" | "anima" | "checkpoint" | "custom";
 
 /** モデルに渡すプロンプトの書き方 */
-export type PromptStyle = "natural" | "tags" | "japanese";
+export type PromptStyle = "natural" | "tags" | "hybrid" | "japanese";
 
 export interface SamplingParams {
   steps?: number;
