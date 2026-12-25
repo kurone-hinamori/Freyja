@@ -1,22 +1,23 @@
 import { useEffect, useState } from "react";
 import type { Run, RunSummary } from "../types";
+import { imagesOf } from "../lib/shots";
 import { deleteRun, listRuns, loadRun, openRunsFolder, runImageUrl } from "../lib/storage";
 import { ResultGrid } from "./ResultGrid";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** 保存した画像を読み込んで URL にする。画面を離れたら URL を片付ける */
-function useRunImages(id: string, files: { profileId: string; image: string }[]) {
+function useRunImages(id: string, files: string[]) {
   const [urls, setUrls] = useState<Record<string, string>>({});
-  const key = files.map((f) => f.image).join(",");
+  const key = files.join(",");
   useEffect(() => {
     let alive = true;
     const made: string[] = [];
     void Promise.all(
       files.map(async (f) => {
-        const url = await runImageUrl(id, f.image).catch(() => "");
+        const url = await runImageUrl(id, f).catch(() => "");
         if (url) made.push(url);
-        return [f.profileId, url] as const;
+        return [f, url] as const;
       }),
     ).then((list) => {
       if (alive) setUrls(Object.fromEntries(list.filter(([, u]) => u)));
@@ -32,11 +33,11 @@ function useRunImages(id: string, files: { profileId: string; image: string }[])
 }
 
 function RunTile({ run, onOpen }: { run: RunSummary; onOpen: () => void }) {
-  const urls = useRunImages(run.id, run.images.slice(0, 4));
+  const urls = useRunImages(run.id, run.images.slice(0, 4).map((im) => im.image));
   return (
     <button className="tile" onClick={onOpen}>
       <div className="thumbs">
-        {run.images.slice(0, 4).map((im) => (urls[im.profileId] ? <img key={im.profileId} src={urls[im.profileId]} alt={im.name} /> : <span key={im.profileId} />))}
+        {run.images.slice(0, 4).map((im) => (urls[im.image] ? <img key={im.profileId} src={urls[im.image]} alt={im.name} /> : <span key={im.profileId} />))}
       </div>
       <div className="meta">
         <div className="name clamp">{run.text || "(文章なし)"}</div>
@@ -54,8 +55,7 @@ function RunDetail(props: { id: string; onBack: () => void; onOpenInCompare: (ru
   useEffect(() => {
     loadRun(props.id).then(setRun, (e: unknown) => setError(message(e)));
   }, [props.id]);
-  const files = (run?.results ?? []).filter((r) => r.image).map((r) => ({ profileId: r.profileId, image: r.image! }));
-  const urls = useRunImages(props.id, files);
+  const urls = useRunImages(props.id, run ? imagesOf(run) : []);
 
   const remove = async () => {
     if (!window.confirm("この比較を履歴から消しますか?(履歴のフォルダーの .trash に移します)")) return;
@@ -107,8 +107,8 @@ export function HistoryPage(props: { onOpenInCompare: (run: Run, urls: Record<st
         onBack={() => setOpen(null)}
         onOpenInCompare={(run) => {
           // 履歴の画面の URL は離れるときに片付けるので、比較の画面には新しく作って渡す
-          void Promise.all(run.results.filter((r) => r.image).map(async (r) => [r.profileId, await runImageUrl(run.id, r.image!)] as const)).then((list) =>
-            props.onOpenInCompare(run, Object.fromEntries(list)),
+          void Promise.all(imagesOf(run).map(async (f) => [f, await runImageUrl(run.id, f).catch(() => "")] as const)).then((list) =>
+            props.onOpenInCompare(run, Object.fromEntries(list.filter(([, u]) => u))),
           );
         }}
       />

@@ -8,6 +8,12 @@ type Url = Pick<Settings, "comfyUrl">;
 
 const base = (s: Url) => s.comfyUrl.replace(/\/+$/, "");
 
+/**
+ * API の URL。/api を付けない呼び方は ComfyUI 0.50 から非推奨。
+ * テンプレート(/templates/…)だけは API ではなく、/api を付けると見つからないので、base のまま読む
+ */
+const api = (s: Url) => `${base(s)}/api`;
+
 /** ComfyUI は Origin ヘッダーを検査するので、ComfyUI 自身のオリジンを名乗る */
 function headers(s: Url): Record<string, string> {
   try {
@@ -17,13 +23,13 @@ function headers(s: Url): Record<string, string> {
   }
 }
 
-async function getJson<T>(s: Url, path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${base(s)}${path}`, { headers: headers(s), signal });
+async function getJson<T>(s: Url, path: string, signal?: AbortSignal, root = api(s)): Promise<T> {
+  const res = await fetch(`${root}${path}`, { headers: headers(s), signal });
   if (!res.ok) throw new Error(`ComfyUI エラー ${res.status}`);
   return (await res.json()) as T;
 }
 
-const post = (s: Url, path: string, body: unknown) => fetch(`${base(s)}${path}`, { method: "POST", headers: headers(s), body: JSON.stringify(body) });
+const post = (s: Url, path: string, body: unknown) => fetch(`${api(s)}${path}`, { method: "POST", headers: headers(s), body: JSON.stringify(body) });
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -156,7 +162,7 @@ export function progressText(p: Progress): string {
 }
 
 interface HistoryEntry {
-  status?: { status_str?: string; messages?: [string, { exception_message?: string; node_type?: string }][] };
+  status?: { status_str?: string; messages?: [string, { exception_message?: string; node_type?: string; timestamp?: number; nodes?: string[] }][] };
   outputs?: Record<string, { images?: { filename: string; subfolder: string; type: string }[]; text?: string[] }>;
 }
 
@@ -199,11 +205,11 @@ export async function runWorkflow(
   built: BuiltWorkflow,
   signal: AbortSignal,
   onProgress: (p: Progress) => void,
-): Promise<Uint8Array> {
+): Promise<{ png: Uint8Array; seconds?: number }> {
   const out = await runGraph(s, built.workflow, signal, onProgress);
   const png = out.images[built.output] ?? Object.values(out.images)[0];
   if (!png) throw new Error("ComfyUI から画像を受け取れませんでした");
-  return png;
+  return { png, seconds: out.seconds };
 }
 
 /** ComfyUI の出力。ノードの名前ごとの画像(1枚目)・画像のすべて(バッチ)・文字(Preview Any) */
@@ -211,6 +217,19 @@ export interface GraphOutputs {
   images: Record<string, Uint8Array>;
   batches: Record<string, Uint8Array[]>;
   texts: Record<string, string>;
+  /** ComfyUI が処理にかけた時間(順番待ちを含まない)。測れなければ、ない */
+  seconds?: number;
+}
+
+/** 処理にかけた時間。同じ内容で前の結果を使い回したときは、描いていないので測れないとみなす */
+function executionSeconds(h: HistoryEntry, workflow: Graph): number | undefined {
+  const m = h.status?.messages ?? [];
+  const at = (k: string) => m.find(([n]) => n === k)?.[1].timestamp;
+  const cached = new Set(m.filter(([n]) => n === "execution_cached").flatMap(([, d]) => d.nodes ?? []));
+  const samplers = Object.entries(workflow).filter(([, n]) => /^(KSampler(Advanced)?|SamplerCustom(Advanced)?)$/.test(n.class_type));
+  if (samplers.length && samplers.every(([id]) => cached.has(id))) return undefined;
+  const [from, to] = [at("execution_start"), at("execution_success")];
+  return from && to && to >= from ? Math.round((to - from) / 100) / 10 : undefined;
 }
 
 /** ワークフローを ComfyUI で動かして、出力をすべて受け取る。中断すると ComfyUI 側の処理も止める */
@@ -254,12 +273,12 @@ export async function runGraph(
         throw new Error(`画像を作れませんでした:${e?.exception_message?.trim() ?? "ComfyUI のログを確認してください"}`);
       }
       onProgress({ phase: "download" });
-      const out: GraphOutputs = { images: {}, batches: {}, texts: {} };
+      const out: GraphOutputs = { images: {}, batches: {}, texts: {}, seconds: executionSeconds(h, workflow) };
       for (const [node, o] of Object.entries(h.outputs ?? {})) {
         if (o.text?.length) out.texts[node] = o.text.join("\n");
         for (const im of o.images ?? []) {
           const q = new URLSearchParams({ filename: im.filename, subfolder: im.subfolder, type: im.type });
-          const file = await fetch(`${base(s)}/view?${q}`, { headers: headers(s) });
+          const file = await fetch(`${api(s)}/view?${q}`, { headers: headers(s) });
           if (!file.ok) throw new Error(`画像を受け取れませんでした(${file.status})`);
           (out.batches[node] ??= []).push(new Uint8Array(await file.arrayBuffer()));
         }
@@ -305,7 +324,7 @@ export async function uploadImage(s: Url, name: string, bytes: Uint8Array): Prom
   form.append("subfolder", "freyja");
   form.append("overwrite", "true");
   const { "Content-Type": _, ...rest } = headers(s);
-  const res = await fetch(`${base(s)}/upload/image`, { method: "POST", headers: rest, body: form });
+  const res = await fetch(`${api(s)}/upload/image`, { method: "POST", headers: rest, body: form });
   if (!res.ok) throw new Error(`画像を ComfyUI に送れませんでした(${res.status})`);
   const out = (await res.json()) as { name: string; subfolder?: string };
   return out.subfolder ? `${out.subfolder}/${out.name}` : out.name;
@@ -330,7 +349,7 @@ interface UiNode {
  * アプリには写さず、ComfyUI に入っているテンプレートから読む(ComfyUI を更新すると新しい版になる)
  */
 export async function templateText(s: Url, template: string, startsWith: string): Promise<string> {
-  const j = await getJson<{ nodes?: UiNode[]; definitions?: { subgraphs?: { nodes?: UiNode[] }[] } }>(s, `/templates/${template}.json`);
+  const j = await getJson<{ nodes?: UiNode[]; definitions?: { subgraphs?: { nodes?: UiNode[] }[] } }>(s, `/templates/${template}.json`, undefined, base(s));
   const nodes = [...(j.nodes ?? []), ...(j.definitions?.subgraphs ?? []).flatMap((g) => g.nodes ?? [])];
   const text = nodes.flatMap((n) => n.widgets_values ?? []).find((v): v is string => typeof v === "string" && v.startsWith(startsWith));
   if (!text) throw new Error(`ComfyUI のテンプレート ${template} に、必要な設定が見つかりません。ComfyUI を更新してください`);

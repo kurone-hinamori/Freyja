@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import type { CompareInput, ModelProfile, PromptStyle, Run, RunResult, Settings } from "../types";
+import type { CompareInput, ModelProfile, PromptStyle, Run, RunResult, Settings, Shot } from "../types";
 import { buildWorkflow, comfyFileLists, type FileLists, negativeOf, progressText, resolveFiles, runWorkflow } from "./comfy";
 import { makePrompts, withAffixes, withNsfwNegative } from "./prompts";
 import { sameMachine, unloadModel } from "./ollama";
+import { countOf } from "./shots";
 import { newId, saveRun, saveRunFile } from "./storage";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -13,7 +14,7 @@ export const randomSeed = () => Math.floor(Math.random() * 9_999_999_999) + 1;
 
 export interface CompareState {
   run: Run | null;
-  /** プロフィールの id ごとの、画像の URL */
+  /** 画像のファイル名ごとの URL */
   urls: Record<string, string>;
   busy: boolean;
   /** いま何をしているか */
@@ -31,7 +32,8 @@ function promptFor(p: ModelProfile, prompts: Run["prompts"], nsfw: boolean) {
 
 /**
  * 比較の生成。画面を移っても続くよう、App が持つ。
- * 選んだモデルで、同じ seed・同じ大きさで順番に1枚ずつ作り、作るたびに履歴に保存する。
+ * 選んだモデルで、同じ seed・同じ大きさで順番に作り、作るたびに履歴に保存する。
+ * 1つのモデルを指定の枚数だけ続けて描いてから、次のモデルに移る(読み込みを1回で済ませるため)。
  */
 export function useCompare(settings: Settings) {
   const [state, setState] = useState<CompareState>({ run: null, urls: {}, busy: false, status: "", error: "" });
@@ -53,25 +55,33 @@ export function useCompare(settings: Settings) {
     if (run) void saveRun(run).catch(() => undefined);
   };
 
-  /** 1つのモデルで1枚作る */
+  /** 1つのモデルで、決めた枚数を1枚ずつ作る(まとめて描くと、1枚あたりの時間が測れない) */
   const drawOne = async (s: Settings, p: ModelProfile, lists: FileLists, signal: AbortSignal) => {
     const run = runRef.current!;
     const { prompt, negative } = promptFor(p, run.prompts, !!run.nsfw);
-    const started = Date.now();
-    updateResult(p.id, { status: "running", prompt, negative, error: undefined });
+    const count = countOf(run);
+    const shots: Shot[] = [];
+    updateResult(p.id, { status: "running", prompt, negative, error: undefined, image: undefined, seconds: undefined, shots: [] });
     try {
       const files = resolveFiles(p, lists);
-      const built = buildWorkflow(p, files, { prompt, negative, seed: run.seed, width: run.width, height: run.height });
-      updateResult(p.id, { detail: built.detail });
-      const png = await runWorkflow(s, built, signal, (pr) => patch({ status: `${p.name}:${progressText(pr)}` }));
-      const file = `${p.id}.png`;
-      await saveRunFile(run.id, file, png);
-      const url = URL.createObjectURL(new Blob([png as BlobPart], { type: "image/png" }));
-      setState((st) => {
-        if (st.urls[p.id]) URL.revokeObjectURL(st.urls[p.id]);
-        return { ...st, urls: { ...st.urls, [p.id]: url } };
-      });
-      updateResult(p.id, { status: "done", image: file, seconds: Math.round((Date.now() - started) / 1000) });
+      for (let i = 0; i < count; i++) {
+        const seed = run.seed + i;
+        const built = buildWorkflow(p, files, { prompt, negative, seed, width: run.width, height: run.height });
+        updateResult(p.id, { detail: built.detail });
+        const nth = count > 1 ? `(${i + 1}/${count}枚目)` : "";
+        const { png, seconds } = await runWorkflow(s, built, signal, (pr) => patch({ status: `${p.name}${nth}:${progressText(pr)}` }));
+        const file = i ? `${p.id}_${i + 1}.png` : `${p.id}.png`;
+        await saveRunFile(run.id, file, png);
+        const url = URL.createObjectURL(new Blob([png as BlobPart], { type: "image/png" }));
+        setState((st) => {
+          if (st.urls[file]) URL.revokeObjectURL(st.urls[file]);
+          return { ...st, urls: { ...st.urls, [file]: url } };
+        });
+        shots.push({ seed, image: file, seconds });
+        updateResult(p.id, { shots: [...shots], image: shots[0].image, seconds: shots[0].seconds });
+        persist();
+      }
+      updateResult(p.id, { status: "done" });
     } catch (e) {
       updateResult(p.id, isAbort(e) ? { status: "aborted" } : { status: "error", error: message(e) });
       if (isAbort(e)) throw e;
@@ -115,6 +125,7 @@ export function useCompare(settings: Settings) {
         width: input.width,
         height: input.height,
         nsfw: input.nsfw,
+        count: Math.min(10, Math.max(1, Math.floor(input.count) || 1)),
         prompts: all,
         results: profiles.map((p) => ({ profileId: p.id, name: p.name, engine: p.engine, ...promptFor(p, all, input.nsfw), status: "waiting" })),
       };

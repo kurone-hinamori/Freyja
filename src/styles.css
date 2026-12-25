@@ -209,3 +209,8 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 .lora-row { flex-wrap: nowrap; }
 .lora-row select { min-width: 0; }
 .lora-row input { width: 80px; }
+/* 比較で、1つのモデルが続けて描いた画像の小さな一覧 */
+.shots { display: flex; gap: 4px; padding: 6px; background: var(--panel); border-top: 1px solid var(--line); }
+.shots button { flex: 0 1 48px; min-width: 0; aspect-ratio: 1 / 1; padding: 0; overflow: hidden; background: var(--hover); border: 2px solid transparent; border-radius: 4px; }
+.shots button.active { border-color: var(--strong); }
+.shots img { width: 100%; height: 100%; object-fit: cover; display: block; }

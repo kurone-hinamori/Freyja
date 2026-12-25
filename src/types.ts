@@ -79,9 +79,11 @@ export interface CompareInput {
   height: number;
   /** NSFW を許すか。OFF なら否定のプロンプトに nsfw を足し、プロンプトも穏当にする */
   nsfw: boolean;
+  /** 1つのモデルで続けて作る枚数(seed を1ずつ増やす)。1枚目はモデルの読み込みを含むため、速さは2枚目以降で比べる */
+  count: number;
 }
 
-export const DEFAULT_INPUT: CompareInput = { text: "", seed: 1, randomSeed: true, width: 1024, height: 1024, nsfw: false };
+export const DEFAULT_INPUT: CompareInput = { text: "", seed: 1, randomSeed: true, width: 1024, height: 1024, nsfw: false, count: 3 };
 
 export const DEFAULT_SETTINGS: Settings = {
   comfyUrl: "http://127.0.0.1:8188",
@@ -95,6 +97,15 @@ export const DEFAULT_SETTINGS: Settings = {
   last: DEFAULT_INPUT,
 };
 
+/** 1つのモデルで続けて作った画像の1枚 */
+export interface Shot {
+  seed: number;
+  /** 保存した画像のファイル名 */
+  image?: string;
+  /** ComfyUI が処理にかけた時間。前の結果の使い回しなどで測れなければ、ない */
+  seconds?: number;
+}
+
 /** 1回の比較の、1つのモデルの結果 */
 export interface RunResult {
   profileId: string;
@@ -103,10 +114,13 @@ export interface RunResult {
   prompt: string;
   negative: string;
   status: "waiting" | "running" | "done" | "error" | "aborted";
-  /** 保存した画像のファイル名 */
+  /** 保存した画像のファイル名(1枚目。履歴の一覧に出す) */
   image?: string;
   error?: string;
+  /** 1枚目の時間 */
   seconds?: number;
+  /** 作った画像(前の版の履歴にはない) */
+  shots?: Shot[];
   /** 描いた大きさ・ステップ数など(結果に添える説明) */
   detail?: string;
 }
@@ -121,6 +135,8 @@ export interface Run {
   height: number;
   /** NSFW を許して作ったか(前の版の履歴にはない) */
   nsfw?: boolean;
+  /** 1つのモデルで作る枚数(前の版の履歴にはなく、1枚) */
+  count?: number;
   /** 書き方ごとのプロンプト */
   prompts: Partial<Record<PromptStyle, string>>;
   results: RunResult[];

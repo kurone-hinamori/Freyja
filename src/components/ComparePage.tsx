@@ -142,13 +142,23 @@ export function ComparePage(props: { settings: Settings; onChange: (s: Settings)
             ))}
           </div>
           <div className="row" style={{ marginBottom: 0 }}>
+            <label className="field inline" title="モデルごとに、seed を1ずつ増やしながら続けて作る枚数">
+              <span>1モデルの枚数</span>
+              <select className="auto" value={input.count} disabled={busy} onChange={(e) => set({ count: Number(e.target.value) })}>
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
             {compare.busy ? (
               <button className="primary big" onClick={compare.stop}>
                 中断
               </button>
             ) : (
               <button className="primary big" disabled={!canGenerate} onClick={() => void generate()}>
-                {selected.length ? `${selected.length} つのモデルで生成` : "モデルを選んでください"}
+                {selected.length ? `${selected.length} モデル × ${input.count}枚を生成` : "モデルを選んでください"}
               </button>
             )}
             <button disabled={busy || !input.text.trim() || !styles.length} onClick={() => void makeOnly()}>
@@ -157,6 +167,11 @@ export function ComparePage(props: { settings: Settings; onChange: (s: Settings)
             {error && <span className="error">{error}</span>}
             {compare.error && <span className="error">{compare.error}</span>}
           </div>
+          <p className="muted small-text" style={{ margin: "8px 0 0" }}>
+            {input.count > 1
+              ? "1枚目の時間にはモデルの読み込みが入ります。速さは2枚目以降の時間で比べてください。"
+              : "1枚だけでは、時間にモデルの読み込みが入ります。速さを比べるなら、2枚以上にしてください。"}
+          </p>
         </section>
 
         <section className="card">
@@ -187,7 +202,7 @@ export function ComparePage(props: { settings: Settings; onChange: (s: Settings)
             ))}
           </ul>
           <p className="muted small-text" style={{ margin: 0 }}>
-            上から順に、同じ seed・同じ大きさで1枚ずつ作ります。順番は「モデル」の画面で変えられます。
+            上から順に、同じ seed・同じ大きさで作ります。2枚目からは seed を1ずつ増やし、どのモデルも同じ番号なら同じ seed です。順番は「モデル」の画面で変えられます。
           </p>
         </section>
       </div>

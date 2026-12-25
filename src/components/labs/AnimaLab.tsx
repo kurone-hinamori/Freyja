@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { animaGraph, isTurbo, MAX_ARTISTS, parseArtists, TURBO_NEED, TURBO_PREFIX, TURBO_STEPS, turboSampling, withArtist } from "../../lib/anima";
 import { comfyLoraList, ENGINES, progressText, runGraph, type Sampling } from "../../lib/comfy";
 import { makePrompts, withAffixes } from "../../lib/prompts";
+import { secondsText } from "../../lib/shots";
 import { useLabJob } from "../../lib/useLabJob";
 import type { LabProps } from "./index";
 import { BatchSelect, batchImages, DEFAULT_LAB_INPUT, LabControls, type LabImage, type LabInput, LabResults, nextSeed } from "./LabParts";
@@ -111,13 +112,12 @@ export function AnimaLab(props: LabProps) {
           sp,
           loras: v.turbo ? [...others, { name: loraName!, strength: 1 }] : others,
         });
-        const started = Date.now();
         const out = await runGraph(settings, g, c.signal, (p) => c.status(`${step}:${progressText(p)}`));
         if (!out.batches.image?.length) throw new Error("ComfyUI から画像を受け取れませんでした");
         groups.push({
           label: v.label,
           images: out.batches.image,
-          note: `${sp.steps}ステップ · CFG ${sp.cfg} · ${sp.sampler}/${sp.scheduler} · 所要 ${Math.round((Date.now() - started) / 1000)}秒`,
+          note: `${sp.steps}ステップ · CFG ${sp.cfg} · ${sp.sampler}/${sp.scheduler}${out.seconds === undefined ? "" : ` · ${secondsText(out.seconds)}`}`,
         });
         // 1つの条件が終わるたびに出す(中断しても、できた分は残る)
         setResult({
