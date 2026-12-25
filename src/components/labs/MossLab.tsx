@@ -140,7 +140,7 @@ export function MossLab(props: { settings: Settings; profile: ModelProfile; onOp
       if (cmp === "plain") variants.push({ id: "cmp", label: "書いた文のまま", prompt: text, note: text });
 
       await c.beforeImage();
-      const g = variantsGraph({ files: c.files, sp: c.sp, seed, width: input.width, height: input.height, negative: c.negative, batch: input.batch }, variants);
+      const g = variantsGraph({ files: c.files, sp: c.sp, seed, width: input.width, height: input.height, negative: c.negative, batch: input.batch, loras: profile.loras }, variants);
       const out = await runGraph(settings, g, c.signal, c.progress);
       setResult({
         images: batchImages(variants.map((v) => ({ label: v.label, images: out.batches[`${v.id}Image`], note: v.note }))),

@@ -1,4 +1,4 @@
-import type { EngineKind, ModelFiles, ModelProfile, PromptStyle, SamplingParams } from "../../types";
+import type { EngineKind, LoraUse, ModelFiles, ModelProfile, PromptStyle, SamplingParams } from "../../types";
 import type { Graph, Link } from "./graph";
 
 // 画像生成のモデルの種類。種類を増やすときは、EngineDef を1つ作って ENGINES に足す。
@@ -106,6 +106,30 @@ const ksampler = (model: Link, seed: number, sp: Sampling, latent: Link) => ({
     denoise: 1,
   },
 });
+
+/** 使う LoRA(名前があり、強さが 0 でないもの) */
+export const activeLoras = (loras: LoraUse[] | undefined): LoraUse[] => (loras ?? []).filter((l) => l.name && Number.isFinite(l.strength) && l.strength !== 0);
+
+/**
+ * できたワークフローに LoRA を重ねる。samplers は LoRA をかけるノード(同じモデルにつながっているもの)。
+ * clip を渡すと、テキストエンコーダーにもかける(チェックポイントのモデルの LoRA は両方を学習していることが多い)
+ */
+export function applyLoras(g: Graph, loras: LoraUse[] | undefined, samplers: string[], clip?: { source: Link; nodes: string[] }): void {
+  const use = activeLoras(loras);
+  if (!use.length || !samplers.length) return;
+  let model = g[samplers[0]].inputs.model as Link;
+  let text = clip?.source;
+  use.forEach((l, i) => {
+    const id = `lora${i + 1}`;
+    g[id] = text
+      ? { class_type: "LoraLoader", inputs: { model, clip: text, lora_name: l.name, strength_model: l.strength, strength_clip: l.strength } }
+      : { class_type: "LoraLoaderModelOnly", inputs: { model, lora_name: l.name, strength_model: l.strength } };
+    model = [id, 0];
+    if (text) text = [id, 1];
+  });
+  for (const s of samplers) g[s].inputs.model = model;
+  if (clip && text) for (const n of clip.nodes) g[n].inputs.clip = text;
+}
 
 /** MOSS-Image(公式テンプレートの MOSS-Image: Text to Image と同じ設定。Euros と同じ) */
 const moss: EngineDef = {

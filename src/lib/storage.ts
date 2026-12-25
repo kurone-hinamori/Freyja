@@ -17,6 +17,7 @@ export function newProfile(engine: EngineKind, name?: string): ModelProfile {
     engine,
     enabled: true,
     files: {},
+    loras: [],
     sampling: {},
     promptStyle: def.promptStyle,
     prefix: engine === "checkpoint" ? "masterpiece, best quality" : "",

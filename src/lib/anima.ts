@@ -1,5 +1,5 @@
-import type { ModelProfile } from "../types";
-import { ENGINES, type ResolvedFiles, type Sampling } from "./comfy/engines";
+import type { LoraUse, ModelProfile } from "../types";
+import { applyLoras, ENGINES, type ResolvedFiles, type Sampling } from "./comfy/engines";
 import type { Graph, Link } from "./comfy/graph";
 
 // Anima-Gem-2.9B の専用ページで使う、Turbo LoRA と画家タグの処理。
@@ -13,6 +13,8 @@ export const TURBO_STEPS = [4, 6, 8] as const;
 
 /** Turbo LoRA の設定(モデルカードの推奨値。CFG は LoRA に織り込まれているため 1) */
 export const turboSampling = (steps: number): Sampling => ({ steps, cfg: 1, sampler: "euler", scheduler: "simple" });
+
+export const isTurbo = (l: LoraUse) => l.name.startsWith(TURBO_PREFIX);
 
 export const MAX_ARTISTS = 8;
 
@@ -41,8 +43,7 @@ export interface AnimaRequest {
   height: number;
   batch: number;
   sp: Sampling;
-  /** 使うときだけ、Turbo LoRA のファイル名 */
-  lora?: string;
+  loras: LoraUse[];
 }
 
 /** 1つの条件で描くワークフロー(比較の画面と同じ構成に、枚数と LoRA を足す)。画像は image に出る */
@@ -52,10 +53,7 @@ export function animaGraph(r: AnimaRequest): Graph {
   const g: Graph = {};
   let image: Link = def.build(g, r.files, r, [w, h], r.sp);
   g.latent.inputs.batch_size = Math.min(10, Math.max(1, Math.floor(r.batch)));
-  if (r.lora) {
-    g.lora = { class_type: "LoraLoaderModelOnly", inputs: { model: ["unet", 0], lora_name: r.lora, strength_model: 1 } };
-    g.sampler.inputs.model = ["lora", 0];
-  }
+  applyLoras(g, r.loras, ["sampler"]);
   if (w !== r.width || h !== r.height) {
     const up = w < r.width || h < r.height;
     g.scale = { class_type: "ImageScale", inputs: { image, upscale_method: up ? "lanczos" : "area", width: r.width, height: r.height, crop: "center" } };

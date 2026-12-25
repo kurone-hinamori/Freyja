@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { EngineKind, Settings } from "../types";
-import { ENGINES, engineOf, PROMPT_STYLE_LABEL } from "../lib/comfy";
+import { activeLoras, ENGINES, engineOf, PROMPT_STYLE_LABEL } from "../lib/comfy";
 import { newId, newProfile } from "../lib/storage";
 import { LABS } from "./labs";
 
@@ -65,6 +65,7 @@ export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) 
                   <strong>{p.name}</strong>
                   <span className="muted small-text">
                     {def.label} · {PROMPT_STYLE_LABEL[p.promptStyle]}
+                    {activeLoras(p.loras).length > 0 && ` · LoRA ${activeLoras(p.loras).length}つ`}
                     {p.note && ` · ${p.note}`}
                   </span>
                 </button>

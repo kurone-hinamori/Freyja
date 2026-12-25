@@ -206,3 +206,6 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 .edit-source.over { border-color: var(--strong); background: var(--hover); }
 .edit-source .source-preview { margin-bottom: 0; max-height: 240px; }
 .lab-sub { margin: 0 0 4px 22px; }
+.lora-row { flex-wrap: nowrap; }
+.lora-row select { min-width: 0; }
+.lora-row input { width: 80px; }

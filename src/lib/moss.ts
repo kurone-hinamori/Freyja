@@ -1,6 +1,7 @@
+import type { LoraUse } from "../types";
 import type { Graph, Link } from "./comfy/graph";
 import type { ResolvedFiles, Sampling } from "./comfy/engines";
-import { ENGINES } from "./comfy/engines";
+import { applyLoras, ENGINES } from "./comfy/engines";
 import { newId } from "./storage";
 
 // MOSS-Image の専用ページの機能:プロンプトエンハンサー、枠(BBOX)によるレイアウト、Edit LoRA による画像編集。
@@ -93,6 +94,8 @@ export interface MossCommon {
   negative: string;
   /** 一度に描く枚数(ComfyUI のバッチサイズ。省略は1) */
   batch?: number;
+  /** モデルの設定で重ねる LoRA */
+  loras?: LoraUse[];
 }
 
 const batchOf = (c: { batch?: number }) => Math.min(10, Math.max(1, Math.floor(c.batch ?? 1)));
@@ -168,6 +171,7 @@ export function variantsGraph(c: MossCommon, variants: { id: string; prompt: str
   const g: Graph = {};
   loaders(g, c.files);
   for (const v of variants) drawBranch(g, v.id, v.prompt, c);
+  applyLoras(g, c.loras, variants.map((v) => `${v.id}Sampler`));
   return g;
 }
 

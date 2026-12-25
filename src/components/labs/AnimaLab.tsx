@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { animaGraph, MAX_ARTISTS, parseArtists, TURBO_NEED, TURBO_PREFIX, TURBO_STEPS, turboSampling, withArtist } from "../../lib/anima";
-import { comfyLoraList, progressText, runGraph, type Sampling } from "../../lib/comfy";
+import { animaGraph, isTurbo, MAX_ARTISTS, parseArtists, TURBO_NEED, TURBO_PREFIX, TURBO_STEPS, turboSampling, withArtist } from "../../lib/anima";
+import { comfyLoraList, ENGINES, progressText, runGraph, type Sampling } from "../../lib/comfy";
 import { makePrompts, withAffixes } from "../../lib/prompts";
 import { useLabJob } from "../../lib/useLabJob";
 import type { LabProps } from "./index";
@@ -32,7 +32,7 @@ export function AnimaLab(props: LabProps) {
   const [promptFrom, setPromptFrom] = useState<{ text: string; nsfw: boolean } | null>(null);
   const stale = !!text.trim() && (!prompt.trim() || promptFrom?.text !== text || promptFrom.nsfw !== input.nsfw);
 
-  const [turbo, setTurbo] = useState(false);
+  const [turbo, setTurbo] = useState(() => !!profile.loras?.some(isTurbo));
   const [turboSteps, setTurboSteps] = useState<number>(6);
   const [turboCompare, setTurboCompare] = useState(true);
   const [useArtists, setUseArtists] = useState(false);
@@ -89,11 +89,16 @@ export function AnimaLab(props: LabProps) {
       setInput((i) => ({ ...i, seed }));
       await c.beforeImage();
 
+      // モデルの設定が Turbo のときは、「通常」の描き方を種類の既定値に戻す
+      const own = profile.loras ?? [];
+      const others = own.filter((l) => !isTurbo(l));
+      const normal: Sampling = own.some(isTurbo) ? ENGINES.anima.sampling! : c.sp;
+
       const groups: { label: string; images?: Uint8Array[]; note: string }[] = [];
       for (const [i, v] of variants.entries()) {
         const step = `${i + 1}/${variants.length} ${v.label}`;
         c.status(step);
-        const sp: Sampling = v.turbo ? turboSampling(turboSteps) : c.sp;
+        const sp: Sampling = v.turbo ? turboSampling(turboSteps) : normal;
         const g = animaGraph({
           profile,
           files: c.files,
@@ -104,7 +109,7 @@ export function AnimaLab(props: LabProps) {
           height: input.height,
           batch: input.batch,
           sp,
-          lora: v.turbo ? loraName! : undefined,
+          loras: v.turbo ? [...others, { name: loraName!, strength: 1 }] : others,
         });
         const started = Date.now();
         const out = await runGraph(settings, g, c.signal, (p) => c.status(`${step}:${progressText(p)}`));

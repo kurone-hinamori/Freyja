@@ -19,6 +19,13 @@ export interface ModelFiles {
   ckpt?: string;
 }
 
+/** 重ねる LoRA */
+export interface LoraUse {
+  name: string;
+  /** 強さ(1 が標準) */
+  strength: number;
+}
+
 /** 登録した画像生成のモデル。モデルごとに設定を持つ */
 export interface ModelProfile {
   id: string;
@@ -28,6 +35,8 @@ export interface ModelProfile {
   /** 入力の画面でチェックが入っているか */
   enabled: boolean;
   files: ModelFiles;
+  /** 重ねる LoRA(上から順)。カスタムでは使わない */
+  loras?: LoraUse[];
   /** 空の項目は種類の既定値 */
   sampling: SamplingParams;
   promptStyle: PromptStyle;

@@ -1,6 +1,6 @@
 import { fetch } from "@tauri-apps/plugin-http";
 import type { ModelProfile, Settings } from "../../types";
-import { type FileKind, type ImageRequest, type ResolvedFiles, engineOf, FILE_SOURCE, fileKindsOf, resolveSampling } from "./engines";
+import { type FileKind, type ImageRequest, type ResolvedFiles, activeLoras, applyLoras, engineOf, FILE_SOURCE, fileKindsOf, resolveSampling } from "./engines";
 import { customWorkflow } from "./custom";
 import type { Graph, Link } from "./graph";
 
@@ -51,15 +51,15 @@ async function optionsOf(s: Url, node: string, input: string): Promise<string[]>
   return ((spec[1] as { options?: string[] } | undefined)?.options ?? []) as string[];
 }
 
-export type FileLists = Record<FileKind, string[]>;
+export type FileLists = Record<FileKind | "lora", string[]>;
 
 /** ComfyUI にあるモデルのファイルの一覧(ノードがなければ空) */
 export async function comfyFileLists(s: Url): Promise<FileLists> {
   const kinds = Object.keys(FILE_SOURCE) as FileKind[];
   // 1つも取れなければ、接続できていない
   await comfyStats(s);
-  const lists = await Promise.all(kinds.map((k) => optionsOf(s, ...FILE_SOURCE[k]).catch(() => [] as string[])));
-  return Object.fromEntries(kinds.map((k, i) => [k, lists[i]])) as FileLists;
+  const [lora, ...lists] = await Promise.all([comfyLoraList(s), ...kinds.map((k) => optionsOf(s, ...FILE_SOURCE[k]).catch(() => [] as string[]))]);
+  return { ...Object.fromEntries(kinds.map((k, i) => [k, lists[i]])), lora } as FileLists;
 }
 
 /** ComfyUI の KSampler で選べるサンプラーとスケジューラー */
@@ -87,6 +87,7 @@ export function resolveFiles(p: ModelProfile, lists: FileLists): ResolvedFiles {
     else if (own) missing.push(`${own}(設定で選んだファイル)`);
     else if (!spec.optional) missing.push(spec.need);
   }
+  if (def.id !== "custom") for (const l of activeLoras(p.loras)) if (!lists.lora.includes(l.name)) missing.push(`${l.name}(LoRA、models/loras)`);
   if (missing.length) throw new Error(`「${p.name}」のファイルが見つかりません:${missing.join("、")}`);
   return out;
 }
@@ -114,6 +115,7 @@ export function buildWorkflow(p: ModelProfile, files: ResolvedFiles, r: ImageReq
   const size = def.drawSize(r.width, r.height, p);
   const g: Graph = {};
   let image: Link = def.build(g, files, r, size, sp);
+  applyLoras(g, p.loras, ["sampler"], def.id === "checkpoint" ? { source: ["ckpt", 1], nodes: ["positive", "negative"] } : undefined);
   const [w, h] = [r.width, r.height];
   if (size[0] !== w || size[1] !== h) {
     // 大きな画像を lanczos で縮めると GPU のメモリを多く使った(Euros)。縮めるときは area にする
@@ -124,7 +126,7 @@ export function buildWorkflow(p: ModelProfile, files: ResolvedFiles, r: ImageReq
   // ComfyUI の output フォルダーを増やさないよう、一時ファイルとして受け取る
   g[SAVE_NODE] = { class_type: "PreviewImage", inputs: { images: image } };
   const drawn = size[0] !== w || size[1] !== h ? `${size[0]}×${size[1]} で描いて ${w}×${h} に` : `${w}×${h}`;
-  return { workflow: g, output: SAVE_NODE, detail: `${drawn} · ${sp.steps}ステップ · CFG ${sp.cfg} · ${sp.sampler} / ${sp.scheduler}` };
+  return { workflow: g, output: SAVE_NODE, detail: `${drawn} · ${sp.steps}ステップ · CFG ${sp.cfg} · ${sp.sampler} / ${sp.scheduler}${activeLoras(p.loras).map((l) => ` · LoRA ${l.name.replace(/\.safetensors$/, "")}(${l.strength})`).join("")}` };
 }
 
 // ---------------------------------------------------------------- 生成

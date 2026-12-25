@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { EngineKind, ModelProfile, PromptStyle, SamplingParams, Settings } from "../types";
+import type { EngineKind, LoraUse, ModelProfile, PromptStyle, SamplingParams, Settings } from "../types";
 import {
   autoFile,
   checkWorkflow,
@@ -18,6 +18,7 @@ import {
   validCfg,
   validSteps,
 } from "../lib/comfy";
+import { isTurbo, TURBO_NEED, TURBO_PREFIX, turboSampling } from "../lib/anima";
 import { LABS } from "./labs";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -71,8 +72,8 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
   };
   const changeEngine = (engine: EngineKind) => {
     const d = engineOf(engine);
-    // 種類が変わると、ファイルやステップ数の意味が変わるので空に戻す
-    update({ engine, files: {}, sampling: {}, promptStyle: d.promptStyle, megapixels: engine === "checkpoint" ? (p.megapixels ?? 1) : p.megapixels, workflow: p.workflow ?? "" });
+    // 種類が変わると、ファイル・LoRA・ステップ数の意味が変わるので空に戻す
+    update({ engine, files: {}, loras: [], sampling: {}, promptStyle: d.promptStyle, megapixels: engine === "checkpoint" ? (p.megapixels ?? 1) : p.megapixels, workflow: p.workflow ?? "" });
   };
 
   let ready: { ok: boolean; text: string } | null = null;
@@ -89,6 +90,10 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
   }
 
   const base = def.sampling;
+  const loras = p.loras ?? [];
+  const setLora = (i: number, patch: Partial<LoraUse>) => update({ loras: loras.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  const turboFile = lists?.lora.find((m) => m.startsWith(TURBO_PREFIX));
+  const turboOn = loras.some(isTurbo);
   const sp = p.sampling;
 
   return (
@@ -169,6 +174,60 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
             </button>
             {error && <span className="error">{error}</span>}
           </div>
+        </section>
+      )}
+
+      {def.id !== "custom" && (
+        <section className="card">
+          <h3>LoRA</h3>
+          <p className="muted small-text" style={{ marginTop: 0 }}>
+            上から順に重ねます。このモデルの種類に合う LoRA を選んでください(合わないものは、効かないか絵が崩れます)。モデルの一覧で複製して、LoRA のあり・なしを比べられます。
+          </p>
+          {loras.map((l, i) => (
+            <div key={i} className="row lora-row">
+              <select className="grow" value={l.name} onChange={(e) => setLora(i, { name: e.target.value })}>
+                <option value="">選んでください</option>
+                {withNames(lists?.lora ?? [], l.name).map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                    {lists && !lists.lora.includes(m) && "(ComfyUI にありません)"}
+                  </option>
+                ))}
+              </select>
+              <label className="field inline">
+                <span>強さ</span>
+                <input type="number" min={-2} max={2} step={0.05} value={Number.isFinite(l.strength) ? l.strength : ""} onChange={(e) => setLora(i, { strength: parseNumber(e.target.value) ?? NaN })} />
+              </label>
+              {!Number.isFinite(l.strength) && <small className="error">空なので使いません</small>}
+              <button className="small" onClick={() => update({ loras: loras.filter((_, j) => j !== i) })}>
+                外す
+              </button>
+            </div>
+          ))}
+          <div className="row" style={{ marginBottom: 0 }}>
+            <button className="small" onClick={() => update({ loras: [...loras, { name: "", strength: 1 }] })}>
+              ＋ LoRA を足す
+            </button>
+            {def.id === "anima" &&
+              (turboOn ? (
+                <button className="small" onClick={() => update({ loras: loras.filter((l) => !isTurbo(l)), sampling: {} })}>
+                  Turbo をやめる
+                </button>
+              ) : (
+                <button className="small" disabled={!turboFile} onClick={() => turboFile && update({ loras: [...loras, { name: turboFile, strength: 1 }], sampling: turboSampling(6) })}>
+                  Turbo の設定にする
+                </button>
+              ))}
+          </div>
+          {def.id === "anima" && (
+            <p className="muted small-text" style={{ marginBottom: 0 }}>
+              {turboOn
+                ? "Turbo では CFG を 1 にするため、否定のプロンプトは効きません(NSFW が OFF でも、抑えるのはプロンプトの内容だけです)。"
+                : lists && !turboFile
+                  ? `Turbo を使うには、ComfyUI に ${TURBO_NEED} が必要です。`
+                  : "「Turbo の設定にする」は、Turbo LoRA・6ステップ・CFG 1・euler / simple をまとめて入れます。"}
+            </p>
+          )}
         </section>
       )}
 
