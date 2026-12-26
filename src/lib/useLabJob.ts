@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { ModelProfile, Settings } from "../types";
-import { comfyFileLists, engineOf, negativeOf, type Progress, progressText, resolveFiles, resolveSampling, type ResolvedFiles, type Sampling } from "./comfy";
+import { comfyFileLists, connectError, engineOf, negativeOf, type Progress, progressText, resolveFiles, resolveSampling, type ResolvedFiles, type Sampling } from "./comfy";
 import { sameMachine, unloadModel } from "./ollama";
 import { withNsfwNegative } from "./prompts";
 
@@ -34,8 +34,8 @@ export function useLabJob(settings: Settings, profile: ModelProfile) {
     setError("");
     setStatus("ComfyUI のファイルを確かめています");
     try {
-      const lists = await comfyFileLists(settings).catch((e: unknown) => {
-        throw new Error(`ComfyUI に接続できません。ComfyUI が起動しているか確認してください。(${message(e)})`);
+      const lists = await comfyFileLists(settings, { signal: ctrl.signal, onProgress: (p) => setStatus(progressText(p)) }).catch((e: unknown) => {
+        throw isAbort(e) ? e : new Error(connectError(e));
       });
       const def = engineOf(profile.engine);
       await job({

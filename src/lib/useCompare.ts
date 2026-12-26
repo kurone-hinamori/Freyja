@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { CompareInput, ModelProfile, PromptStyle, Run, RunResult, Settings, Shot } from "../types";
-import { buildWorkflow, comfyFileLists, type FileLists, negativeOf, progressText, resolveFiles, runWorkflow } from "./comfy";
+import { buildWorkflow, comfyFileLists, connectError, type FileLists, negativeOf, progressText, resolveFiles, runWorkflow } from "./comfy";
 import { makePrompts, withAffixes, withNsfwNegative } from "./prompts";
 import { sameMachine, unloadModel } from "./ollama";
 import { countOf } from "./shots";
@@ -54,6 +54,12 @@ export function useCompare(settings: Settings) {
     const run = runRef.current;
     if (run) void saveRun(run).catch(() => undefined);
   };
+
+  /** ComfyUI のファイルの一覧。メンテナンス中なら、終わるまで待つ */
+  const listFiles = (s: Settings, signal: AbortSignal) =>
+    comfyFileLists(s, { signal, onProgress: (pr) => patch({ status: progressText(pr) }) }).catch((e: unknown) => {
+      throw isAbort(e) ? e : new Error(connectError(e));
+    });
 
   /** 1つのモデルで、決めた枚数を1枚ずつ作る(まとめて描くと、1枚あたりの時間が測れない) */
   const drawOne = async (s: Settings, p: ModelProfile, lists: FileLists, signal: AbortSignal) => {
@@ -114,9 +120,7 @@ export function useCompare(settings: Settings) {
         all = { ...all, ...(await makePrompts(s, input.text, missing, input.nsfw, ctrl.signal)) };
       }
       patch({ status: "ComfyUI のファイルを確かめています" });
-      const lists = await comfyFileLists(s).catch((e: unknown) => {
-        throw new Error(`ComfyUI に接続できません。ComfyUI が起動しているか確認してください。(${message(e)})`);
-      });
+      const lists = await listFiles(s, ctrl.signal);
       runRef.current = {
         id: newId(),
         createdAt: new Date().toISOString(),
@@ -168,7 +172,7 @@ export function useCompare(settings: Settings) {
         const made = await makePrompts(settings, run.text, [profile.promptStyle], !!run.nsfw, ctrl.signal);
         runRef.current = { ...run, prompts: { ...run.prompts, ...made } };
       }
-      const lists = await comfyFileLists(settings);
+      const lists = await listFiles(settings, ctrl.signal);
       await freeOllama(settings);
       await drawOne(settings, profile, lists, ctrl.signal);
     } catch (e) {

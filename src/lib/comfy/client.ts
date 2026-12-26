@@ -23,19 +23,94 @@ function headers(s: Url): Record<string, string> {
   }
 }
 
+/** ComfyUI が更新中(サーバーの定期メンテナンス)。retryAfter 秒後にやり直す */
+export class ComfyMaintenance extends Error {
+  constructor(readonly retryAfter: number) {
+    super("ComfyUI はメンテナンス中(更新中)です");
+  }
+}
+
+/** ComfyUI につながらない(止まっているか、起動し直している間) */
+export class ComfyOffline extends Error {}
+
+/** 接続の確認に失敗したときの説明 */
+export const connectError = (e: unknown): string =>
+  e instanceof ComfyMaintenance
+    ? `${e.message}。約${Math.ceil(e.retryAfter / 60)}分後に自動で確かめ直します。`
+    : `ComfyUI に接続できません。ComfyUI が起動しているか確認してください。(${e instanceof Error ? e.message : String(e)})`;
+
+/** ComfyUI への通信はすべてここを通す。メンテナンス中と、つながらないときを見分ける */
+async function request(url: string, init: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch (e) {
+    if (init.signal?.aborted) throw new DOMException("中断しました", "AbortError");
+    throw new ComfyOffline(e instanceof Error ? e.message : String(e));
+  }
+  if (res.status !== 503) return res;
+  const text = await res.text().catch(() => "");
+  let body: { status?: unknown; retry_after?: unknown } | null = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // メンテナンスの返事ではない
+  }
+  if (body?.status !== "maintenance") return new Response(text, { status: 503 });
+  const sec = Number(body.retry_after ?? res.headers.get("Retry-After"));
+  throw new ComfyMaintenance(Number.isFinite(sec) && sec > 0 ? Math.min(3600, Math.max(5, Math.ceil(sec))) : 300);
+}
+
 async function getJson<T>(s: Url, path: string, signal?: AbortSignal, root = api(s)): Promise<T> {
-  const res = await fetch(`${root}${path}`, { headers: headers(s), signal });
+  const res = await request(`${root}${path}`, { headers: headers(s), signal });
   if (!res.ok) throw new Error(`ComfyUI エラー ${res.status}`);
   return (await res.json()) as T;
 }
 
-const post = (s: Url, path: string, body: unknown) => fetch(`${api(s)}${path}`, { method: "POST", headers: headers(s), body: JSON.stringify(body) });
+const post = (s: Url, path: string, body: unknown) => request(`${api(s)}${path}`, { method: "POST", headers: headers(s), body: JSON.stringify(body) });
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
     const t = setTimeout(resolve, ms);
     signal?.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
   });
+
+/** つながらないとき、この間はやり直す(メンテナンスの前後に、10〜20秒ほど止まる) */
+const OFFLINE_MS = 40_000;
+const OFFLINE_STEP_MS = 3_000;
+
+export interface Waiting {
+  signal: AbortSignal;
+  onProgress: (p: Progress) => void;
+}
+
+/** ComfyUI が使えるようになるまで待つ。メンテナンス中は言われた時間だけ待ち、つながらないままならエラーにする */
+async function waitReady(s: Url, { signal, onProgress }: Waiting): Promise<void> {
+  let offlineFrom = 0;
+  for (;;) {
+    if (signal.aborted) throw new DOMException("中断しました", "AbortError");
+    try {
+      await comfyStats(s, signal);
+      return;
+    } catch (e) {
+      if (e instanceof ComfyMaintenance) {
+        offlineFrom = 0;
+        const until = Date.now() + e.retryAfter * 1000;
+        for (let left = until - Date.now(); left > 0 && !signal.aborted; left = until - Date.now()) {
+          onProgress({ phase: "maintenance", seconds: Math.ceil(left / 1000) });
+          await sleep(Math.min(1000, left), signal);
+        }
+      } else if (e instanceof ComfyOffline) {
+        offlineFrom ||= Date.now();
+        if (Date.now() - offlineFrom >= OFFLINE_MS) throw e;
+        onProgress({ phase: "offline" });
+        await sleep(OFFLINE_STEP_MS, signal);
+      } else throw e;
+    }
+  }
+}
+
+const isWaitable = (e: unknown) => e instanceof ComfyMaintenance || e instanceof ComfyOffline;
 
 // ---------------------------------------------------------------- 接続とファイル
 
@@ -45,8 +120,8 @@ export interface ComfyStats {
 }
 
 /** 接続の確認。ComfyUI のバージョンと GPU を返す */
-export async function comfyStats(s: Url): Promise<ComfyStats> {
-  const data = await getJson<{ system?: { comfyui_version?: string }; devices?: ComfyStats["devices"] }>(s, "/system_stats");
+export async function comfyStats(s: Url, signal?: AbortSignal): Promise<ComfyStats> {
+  const data = await getJson<{ system?: { comfyui_version?: string }; devices?: ComfyStats["devices"] }>(s, "/system_stats", signal);
   return { version: data.system?.comfyui_version ?? "不明", devices: data.devices ?? [] };
 }
 
@@ -60,11 +135,11 @@ async function optionsOf(s: Url, node: string, input: string): Promise<string[]>
 /** nodes は、種類ごとに必要な追加ノードのうち、ComfyUI にあるもの */
 export type FileLists = Record<FileKind | "lora" | "nodes", string[]>;
 
-/** ComfyUI にあるモデルのファイルの一覧(ノードがなければ空) */
-export async function comfyFileLists(s: Url): Promise<FileLists> {
+/** ComfyUI にあるモデルのファイルの一覧(ノードがなければ空)。wait を渡すと、メンテナンスが終わるまで待つ */
+export async function comfyFileLists(s: Url, wait?: Waiting): Promise<FileLists> {
   const kinds = Object.keys(FILE_SOURCE) as FileKind[];
   // 1つも取れなければ、接続できていない
-  await comfyStats(s);
+  await (wait ? waitReady(s, wait) : comfyStats(s));
   const extra = Object.values(ENGINES).flatMap((d) => d.nodes?.names ?? []);
   const [found, lora, ...lists] = await Promise.all([hasNodes(s, extra), comfyLoraList(s), ...kinds.map((k) => optionsOf(s, ...FILE_SOURCE[k]).catch(() => [] as string[]))]);
   return { ...Object.fromEntries(kinds.map((k, i) => [k, lists[i]])), lora, nodes: extra.filter((n) => found[n]) } as FileLists;
@@ -146,6 +221,8 @@ const STALL_MS = 25 * 60_000;
 const STALL_QUEUED_MS = 60 * 60_000;
 
 export type Progress =
+  | { phase: "maintenance"; seconds: number }
+  | { phase: "offline" }
   | { phase: "free" }
   | { phase: "queued"; ahead: number; seconds: number }
   | { phase: "running"; seconds: number }
@@ -153,6 +230,10 @@ export type Progress =
 
 export function progressText(p: Progress): string {
   switch (p.phase) {
+    case "maintenance":
+      return `ComfyUI はメンテナンス中(更新中)です。${Math.floor(p.seconds / 60)}分${String(p.seconds % 60).padStart(2, "0")}秒後に自動でやり直します`;
+    case "offline":
+      return "ComfyUI につながりません。少し待ってやり直しています";
     case "free":
       return "前のモデルを ComfyUI から外しています";
     case "queued":
@@ -242,10 +323,23 @@ export async function runGraph(
   signal: AbortSignal,
   onProgress: (p: Progress) => void,
 ): Promise<GraphOutputs> {
-  if (s.freeBetween !== false) await freeOtherModels(s, workflow, onProgress);
-  if (signal.aborted) throw new DOMException("中断しました", "AbortError");
-
-  const res = await post(s, "/prompt", { prompt: workflow, client_id: "freyja" });
+  const wait = { signal, onProgress };
+  const send = async (): Promise<Response> => {
+    for (let tries = 1; ; tries++) {
+      try {
+        if (s.freeBetween !== false) await freeOtherModels(s, workflow, onProgress);
+        if (signal.aborted) throw new DOMException("中断しました", "AbortError");
+        return await post(s, "/prompt", { prompt: workflow, client_id: "freyja" });
+      } catch (e) {
+        // 前の作業が終わってから送るまでの間に、メンテナンスが始まることがある
+        if (!isWaitable(e) || tries >= 5) throw e;
+        await waitReady(s, wait).catch((x: unknown) => {
+          throw x instanceof ComfyOffline ? new Error(connectError(x)) : x;
+        });
+      }
+    }
+  };
+  const res = await send();
   const sent = (await res.json().catch(() => ({}))) as { prompt_id?: string; error?: { message?: string; details?: string }; node_errors?: Record<string, { errors?: { details?: string }[] }> };
   if (!res.ok || !sent.prompt_id) {
     const nodeError = Object.values(sent.node_errors ?? {})[0]?.errors?.[0]?.details;
@@ -266,10 +360,23 @@ export async function runGraph(
       if (q.queue_running.some((x) => x[1] === id)) await post(s, "/interrupt", {}).catch(() => undefined);
       throw new DOMException("中断しました", "AbortError");
     }
-    const history = await getJson<Record<string, HistoryEntry>>(s, `/history/${id}`).catch((e: unknown) => {
-      throw new Error(`生成の途中で ComfyUI との接続が切れました。ComfyUI が終了していないか確認してください(${e instanceof Error ? e.message : String(e)})`);
-    });
-    const h = history[id];
+    let h: HistoryEntry | undefined;
+    try {
+      h = (await getJson<Record<string, HistoryEntry>>(s, `/history/${id}`))[id];
+    } catch (e) {
+      const cut = (why: unknown) => new Error(`生成の途中で ComfyUI との接続が切れました。ComfyUI が終了していないか確認してください(${why instanceof Error ? why.message : String(why)})`);
+      if (!isWaitable(e)) throw cut(e);
+      await waitReady(s, wait).catch((x: unknown) => {
+        // 中断は、次の周で ComfyUI 側の作業も止める
+        if (!signal.aborted) throw cut(x);
+      });
+      if (signal.aborted) continue;
+      // 起動し直すと、送った作業は消える。待ち続けないように確かめる(列から記録へ移る間に見ないよう、列を先に見る)
+      const q = await getJson<Queue>(s, "/queue");
+      const known = [...q.queue_running, ...q.queue_pending].some((x) => x[1] === id) || id in (await getJson<Record<string, HistoryEntry>>(s, `/history/${id}`));
+      if (!known) throw new Error("生成の途中で ComfyUI が起動し直したため、この画像は作れませんでした。もう一度作ってください。");
+      continue;
+    }
     if (h) {
       if (h.status?.status_str !== "success") {
         const e = h.status?.messages?.find(([k]) => k === "execution_error")?.[1];
@@ -281,7 +388,7 @@ export async function runGraph(
         if (o.text?.length) out.texts[node] = o.text.join("\n");
         for (const im of o.images ?? []) {
           const q = new URLSearchParams({ filename: im.filename, subfolder: im.subfolder, type: im.type });
-          const file = await fetch(`${api(s)}/view?${q}`, { headers: headers(s) });
+          const file = await request(`${api(s)}/view?${q}`, { headers: headers(s) });
           if (!file.ok) throw new Error(`画像を受け取れませんでした(${file.status})`);
           (out.batches[node] ??= []).push(new Uint8Array(await file.arrayBuffer()));
         }
@@ -327,7 +434,7 @@ export async function uploadImage(s: Url, name: string, bytes: Uint8Array): Prom
   form.append("subfolder", "freyja");
   form.append("overwrite", "true");
   const { "Content-Type": _, ...rest } = headers(s);
-  const res = await fetch(`${api(s)}/upload/image`, { method: "POST", headers: rest, body: form });
+  const res = await request(`${api(s)}/upload/image`, { method: "POST", headers: rest, body: form });
   if (!res.ok) throw new Error(`画像を ComfyUI に送れませんでした(${res.status})`);
   const out = (await res.json()) as { name: string; subfolder?: string };
   return out.subfolder ? `${out.subfolder}/${out.name}` : out.name;

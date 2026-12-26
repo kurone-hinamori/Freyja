@@ -3,6 +3,8 @@ import type { EngineKind, LoraUse, ModelProfile, PromptStyle, SamplingParams, Se
 import {
   autoFile,
   checkWorkflow,
+  ComfyMaintenance,
+  connectError,
   comfyFileLists,
   comfySamplerLists,
   DEFAULT_NEGATIVE,
@@ -19,6 +21,7 @@ import {
   validSteps,
 } from "../lib/comfy";
 import { fitsTurbo, isTurbo, TURBO_NEED, TURBO_PREFIX, turboSampling } from "../lib/anima";
+import { useAutoRetry } from "../lib/useAutoRetry";
 import { LABS } from "./labs";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -37,14 +40,17 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
   const [samplers, setSamplers] = useState<{ samplers: string[]; schedulers: string[] }>({ samplers: [], schedulers: [] });
   const [error, setError] = useState("");
 
+  const retry = useAutoRetry();
   const load = async () => {
+    retry.cancel();
     setError("");
     try {
       setLists(await comfyFileLists(settings));
       setSamplers(await comfySamplerLists(settings).catch(() => ({ samplers: [], schedulers: [] })));
-    } catch {
+    } catch (e) {
       setLists(null);
-      setError(`ComfyUI に接続できません(${settings.comfyUrl})。起動してから「ファイルの一覧を更新」を押してください。`);
+      retry.after(e, () => void load());
+      setError(e instanceof ComfyMaintenance ? connectError(e) : `ComfyUI に接続できません(${settings.comfyUrl})。起動してから「ファイルの一覧を更新」を押してください。`);
     }
   };
 
