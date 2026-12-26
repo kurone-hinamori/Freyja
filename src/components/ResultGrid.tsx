@@ -53,7 +53,8 @@ export function ResultGrid(props: {
 }) {
   const { run, urls } = props;
   const [cols, setCols] = useState(0);
-  const [zoom, setZoom] = useState<number | null>(null);
+  /** 大きく表示しているモデル(何枚目かを変えても、同じモデルのままにする) */
+  const [zoom, setZoom] = useState<string | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const [saved, setSaved] = useState("");
   /** 何枚目を見ているか(すべてのモデルで同じ番号=同じ seed をそろえて見せる) */
@@ -63,6 +64,15 @@ export function ResultGrid(props: {
   const shotOf = (r: RunResult): Shot | undefined => shotsOf(run, r)[nth];
   const urlOf = (s: Shot | undefined) => (s?.image ? urls[s.image] : undefined);
   const shown = run.results.filter((r) => urlOf(shotOf(r)));
+  const zoomIndex = shown.findIndex((r) => r.profileId === zoom);
+  /** 大きく表示しているモデルで、画像がある次(前)の枚数に移る */
+  const moveShot = (step: 1 | -1) => {
+    const shots = shotsOf(run, shown[zoomIndex]);
+    for (let i = 1; i < count; i++) {
+      const next = (nth + step * i + count * i) % count;
+      if (urlOf(shots[next])) return setPicked(next);
+    }
+  };
 
   const saveImage = async (r: RunResult) => {
     const shot = shotOf(r);
@@ -120,7 +130,7 @@ export function ResultGrid(props: {
             <figure key={r.profileId} className={`result is-${r.status}`}>
               <div className="result-image">
                 {url ? (
-                  <img src={url} alt={r.name} onClick={() => setZoom(shown.indexOf(r))} />
+                  <img src={url} alt={r.name} onClick={() => setZoom(r.profileId)} />
                 ) : r.status === "running" ? (
                   <div className="spinner" />
                 ) : (
@@ -182,11 +192,12 @@ export function ResultGrid(props: {
           ))}
         </details>
       )}
-      {zoom !== null && (
+      {zoomIndex >= 0 && (
         <ImageZoom
           items={shown.map((r) => ({ url: urlOf(shotOf(r))!, label: r.name, note: r.detail }))}
-          index={zoom}
-          onIndex={setZoom}
+          index={zoomIndex}
+          onIndex={(i) => setZoom(shown[i].profileId)}
+          rows={count > 1 ? { label: `${nth + 1}/${count}枚目`, onMove: moveShot } : undefined}
           onClose={() => setZoom(null)}
         />
       )}

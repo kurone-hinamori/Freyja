@@ -9,6 +9,7 @@ import { HistoryPage } from "./components/HistoryPage";
 import { ModelsPage } from "./components/ModelsPage";
 import { ProfileEditor } from "./components/ProfileEditor";
 import { SettingsView } from "./components/SettingsView";
+import { clampSide, SideResizer } from "./components/SideResizer";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { hasLab, LABS } from "./components/labs";
@@ -29,6 +30,9 @@ export default function App() {
     if (target.kind === "lab" && !labs.includes(target.id)) setLabs((l) => [...l, target.id]);
     setView(target);
   };
+  /** 左のメニューの幅。ドラッグしている間だけ dragWidth を使い、離したら設定に保存する */
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const sideWidth = dragWidth ?? clampSide(settings.sideWidth);
   const labProfiles = settings.profiles.filter(hasLab);
 
   useEffect(() => {
@@ -51,13 +55,13 @@ export default function App() {
   };
 
   const nav = (label: string, target: View, active: boolean) => (
-    <button className={`nav${active ? " active" : ""}`} onClick={() => open(target)}>
+    <button className={`nav${active ? " active" : ""}`} title={label} onClick={() => open(target)}>
       {label}
     </button>
   );
 
   return (
-    <div className="app">
+    <div className="app" style={{ gridTemplateColumns: `min(${sideWidth}px, 45vw) minmax(0, 1fr)` }}>
       <aside className="side">
         <div className="brand">FREYJA</div>
         {nav("比較", { kind: "compare" }, view.kind === "compare")}
@@ -78,6 +82,14 @@ export default function App() {
         <div className="spacer" />
         {nav("設定", { kind: "settings" }, view.kind === "settings")}
         {version && <div className="version">v{version}</div>}
+        <SideResizer
+          width={sideWidth}
+          onChange={setDragWidth}
+          onCommit={(w) => {
+            setDragWidth(null);
+            changeSettings({ ...settings, sideWidth: w });
+          }}
+        />
       </aside>
       <main className="main">
         <UpdateBanner />

@@ -8,17 +8,20 @@ const MINIMAP = 180;
  * 画像を画面いっぱいに大きく表示する。
  * 倍率は「画面に合わせる」・等倍・1.5〜4倍から選べ、Ctrl+ホイールでも変えられる。
  * 拡大しているときは、ドラッグで動かせ、右下のミニマップで見ている範囲を示す(ミニマップを押すとそこへ移る)。
- * ← → キーで前後の画像、Esc で閉じる。
+ * ← → キーで前後の画像、↑ ↓ キーで何枚目か(rows があるとき)、Esc で閉じる。
  */
 export function ImageZoom(props: {
   items: { url: string; label: string; note?: string }[];
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
+  /** 同じモデルが続けて描いた画像の、何枚目か。↑ ↓ で切り替える */
+  rows?: { label: string; onMove: (step: 1 | -1) => void };
 }) {
-  const { items, index, onIndex, onClose } = props;
+  const { items, index, onIndex, onClose, rows } = props;
   const [scale, setScale] = useState<number>(0);
   const [pixelated, setPixelated] = useState(false);
+  /** 画像の実寸。切り替えたときは、次の画像が読めるまで前の値のままにする(見ている位置と倍率を保つため) */
   const [natural, setNatural] = useState<[number, number] | null>(null);
   const [view, setView] = useState({ left: 0, top: 0, width: 1, height: 1 });
   const stage = useRef<HTMLDivElement>(null);
@@ -72,14 +75,19 @@ export function ImageZoom(props: {
   }, [scale, natural, measure]);
 
   useEffect(() => {
-    setNatural(null);
-  }, [current?.url]);
-
-  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight" && n > 1) onIndex((index + 1) % n);
-      if (e.key === "ArrowLeft" && n > 1) onIndex((index - 1 + n) % n);
+      const side = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      const row = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+      if (side && n > 1) {
+        // 後ろの画面の欄や、拡大した画像のスクロールが動かないようにする
+        e.preventDefault();
+        onIndex((index + side + n) % n);
+      }
+      if (row && rows) {
+        e.preventDefault();
+        rows.onMove(row);
+      }
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", measure);
@@ -87,7 +95,7 @@ export function ImageZoom(props: {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", measure);
     };
-  }, [index, n, onIndex, onClose, measure]);
+  }, [index, n, onIndex, onClose, measure, rows]);
 
   // Ctrl+ホイールで倍率を変える(ホイールだけならスクロール)
   useEffect(() => {
@@ -156,6 +164,17 @@ export function ImageZoom(props: {
           {n > 1 && `(${index + 1}/${n})`}
           {natural && <span className="muted small-text">  {natural[0]}×{natural[1]} · {Math.round(shownScale * 100)}%</span>}
         </strong>
+        {rows && (
+          <>
+            <button title="前の枚数(↑ キー)" onClick={() => rows.onMove(-1)}>
+              ↑
+            </button>
+            <span className="small-text">{rows.label}</span>
+            <button title="次の枚数(↓ キー)" onClick={() => rows.onMove(1)}>
+              ↓
+            </button>
+          </>
+        )}
         <div className="segmented">
           {SCALES.map((s) => (
             <button key={s} className={scale === s ? "active" : ""} onClick={() => changeScale(s)}>
@@ -216,6 +235,8 @@ export function ImageZoom(props: {
         </div>
       )}
       <div className="zoom-hint" onClick={(e) => e.stopPropagation()}>
+        {n > 1 && "← →:画像の切り替え · "}
+        {rows && "↑ ↓:何枚目かの切り替え · "}
         ダブルクリック:等倍 → 2倍 → 画面に合わせる · Ctrl+ホイール:拡大・縮小 · ドラッグ:移動
       </div>
     </div>

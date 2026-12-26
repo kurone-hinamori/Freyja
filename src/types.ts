@@ -66,6 +66,8 @@ export interface Settings {
   freeBetween: boolean;
   /** 画像を作る前に、同じ PC の Ollama のモデルを GPU から外す */
   unloadOllama: boolean;
+  /** 左のメニューの幅(px)。なければ既定 */
+  sideWidth?: number;
   /** 前回の入力 */
   last: CompareInput;
 }
