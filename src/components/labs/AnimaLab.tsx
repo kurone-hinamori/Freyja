@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { animaGraph, isTurbo, MAX_ARTISTS, parseArtists, TURBO_NEED, TURBO_PREFIX, TURBO_STEPS, turboSampling, withArtist } from "../../lib/anima";
+import { animaGraph, fitsTurbo, isTurbo, MAX_ARTISTS, parseArtists, TURBO_NEED, TURBO_PREFIX, TURBO_STEPS, turboSampling, withArtist } from "../../lib/anima";
 import { comfyLoraList, engineOf, progressText, runGraph, type Sampling } from "../../lib/comfy";
 import { makePrompts, withAffixes } from "../../lib/prompts";
 import { secondsText } from "../../lib/shots";
@@ -20,14 +20,13 @@ interface Result {
   prompt: string;
 }
 
-/** Anima-Gem-2.9B・3.8B の専用ページ。Turbo LoRA のあり・なし(2.9B だけ)と、画家タグごとの画風を、同じ seed で並べて比べる */
+/** Anima の専用ページ。Turbo LoRA のあり・なし(2.9B だけ)と、画家タグごとの画風を、同じ seed で並べて比べる */
 export function AnimaLab(props: LabProps) {
   const { settings, profile } = props;
   const job = useLabJob(settings, profile);
   const busy = job.busy;
   const def = engineOf(profile.engine);
-  // Turbo LoRA は 2.9B 用。層の数が違う 3.8B には使えない
-  const hasTurbo = profile.engine === "anima";
+  const hasTurbo = fitsTurbo(profile);
   const [input, setInput] = useState<LabInput>(DEFAULT_LAB_INPUT);
 
   const [text, setText] = useState("");
@@ -36,7 +35,9 @@ export function AnimaLab(props: LabProps) {
   const [promptFrom, setPromptFrom] = useState<{ text: string; nsfw: boolean } | null>(null);
   const stale = !!text.trim() && (!prompt.trim() || promptFrom?.text !== text || promptFrom.nsfw !== input.nsfw);
 
-  const [turbo, setTurbo] = useState(() => hasTurbo && !!profile.loras?.some(isTurbo));
+  const [turboOn, setTurbo] = useState(() => !!profile.loras?.some(isTurbo));
+  // 開いたまま設定で 2.9B 以外のファイルに変えることもある
+  const turbo = hasTurbo && turboOn;
   const [turboSteps, setTurboSteps] = useState<number>(6);
   const [turboCompare, setTurboCompare] = useState(true);
   const [useArtists, setUseArtists] = useState(!hasTurbo);

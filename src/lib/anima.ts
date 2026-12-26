@@ -14,6 +14,9 @@ export const TURBO_STEPS = [4, 6, 8] as const;
 /** Turbo LoRA の設定(モデルカードの推奨値。CFG は LoRA に織り込まれているため 1) */
 export const turboSampling = (steps: number): Sampling => ({ steps, cfg: 1, sampler: "euler", scheduler: "simple" });
 
+/** Turbo LoRA が合うモデルか。2.9B 用なので、層の数が違う 2B・3.8B には使えない(ファイルが自動なら Anima-Gem-2.9B) */
+export const fitsTurbo = (p: Pick<ModelProfile, "engine" | "files">) => p.engine === "anima" && (!p.files.unet || /2[._-]?9b/i.test(p.files.unet));
+
 export const isTurbo = (l: LoraUse) => l.name.startsWith(TURBO_PREFIX);
 
 export const MAX_ARTISTS = 8;

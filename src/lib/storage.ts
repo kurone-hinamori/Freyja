@@ -13,7 +13,7 @@ export function newProfile(engine: EngineKind, name?: string): ModelProfile {
   const def = engineOf(engine);
   return {
     id: newId(),
-    name: name ?? def.label,
+    name: name ?? def.defaultName ?? def.label,
     engine,
     enabled: true,
     files: {},

@@ -13,8 +13,9 @@ ComfyUI の画像生成モデルを、同じ文章・同じ seed・同じ大き�
 
 1. **設定**:ComfyUI と Ollama の接続を確かめ、プロンプトを作る Ollama のモデルを選びます。
 2. **モデル**:比べたい画像生成のモデルを登録します。モデルごとに設定の画面があり、次を決められます。
-   - 種類:MOSS-Image / MiniMax-H3-Image / Anima-Gem-2.9B / Anima-Gem-3.8B / チェックポイント(SD1.5・SDXL など)/ カスタム(ComfyUI で書き出したワークフロー)
+   - 種類:MOSS-Image / MiniMax-H3-Image / Anima(2B / 2.9B)/ Anima-Gem-3.8B / チェックポイント(SD1.5・SDXL など)/ カスタム(ComfyUI で書き出したワークフロー)
    - ComfyUI のファイル(MOSS-Image・MiniMax-H3-Image・Anima-Gem-2.9B・Anima-Gem-3.8B は自動で選びます)。Anima-Gem-3.8B は、ComfyUI に追加ノード [comfyui-anima-3-8B](https://github.com/aivv73/comfyui-anima-3-8B) も必要です
+   - Anima(2B / 2.9B)は、自動では Anima-Gem-2.9B を使います。Anima Base などの派生形は、拡散モデルを選び、そのモデルの推奨のステップ数などを入れます
    - LoRA(いくつでも重ねられ、強さも決められます)。Anima-Gem-2.9B は「Turbo の設定にする」で Turbo LoRA とステップ数などをまとめて入れられます
    - ステップ数・CFG・サンプラー・スケジューラー
    - プロンプトの書き方(英語の文章 / 英語のタグ / 英語のタグ+短い文章 / 日本語のまま)、前後に足す語句、否定のプロンプト
@@ -34,11 +35,11 @@ ComfyUI の画像生成モデルを、同じ文章・同じ seed・同じ大き�
      - 枠(BBOX):人物・物・文字の枠を置き、その位置に描かせます(Notos の表紙と同じ操作と作り方)。日本語の説明は Ollama で英語に訳します。
      - 画像を直す:結果の「この画像を編集」か「画像を読み込んで編集」から、Edit LoRA(`moss_image_edit_lora_rank_64_bf16.safetensors`)で指示した所だけを描き直します。直した画像から続けて直せます。
      - Color/Depth Control は、専用の LoRA と MoGe のモデルが必要なため、まだ対応していません。
-   - **Anima-Gem-2.9B**
-     - Turbo LoRA(`Anima-Gem-2.9B-Turbo-LoRA.safetensors`):4〜8ステップで描き、通常の描き方と同じ seed で並べます。所要時間も出ます。
+   - **Anima(2B / 2.9B)**
+     - Turbo LoRA(`Anima-Gem-2.9B-Turbo-LoRA.safetensors`。2.9B のファイルを選んでいるときだけ):4〜8ステップで描き、通常の描き方と同じ seed で並べます。所要時間も出ます。
      - 画家タグ:`@画家名` をプロンプトに足し、画家ごとの画風を同じ seed で並べます。Turbo LoRA と同時にも使えます。
    - **Anima-Gem-3.8B**
-     - 画家タグ:2.9B と同じです。Turbo LoRA は 2.9B 用なので使えません。
+     - 画家タグ:Anima(2B / 2.9B)と同じです。Turbo LoRA は 2.9B 用なので使えません。
    - **チェックポイント**(NoobAI-XL・WAI-illustrious など、SDXL のアニメ系向け)
      - 高解像度の仕上げ:描いた画像を広げて弱く描き直し、仕上げの前後を並べます(既定は1.5倍・強さ0.4・20ステップ)。
      - 絵師・キャラクターのタグ:1行に1組ずつ書いたタグを入れ替えて、同じ seed で並べます。

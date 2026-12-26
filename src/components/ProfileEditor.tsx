@@ -18,7 +18,7 @@ import {
   validCfg,
   validSteps,
 } from "../lib/comfy";
-import { isTurbo, TURBO_NEED, TURBO_PREFIX, turboSampling } from "../lib/anima";
+import { fitsTurbo, isTurbo, TURBO_NEED, TURBO_PREFIX, turboSampling } from "../lib/anima";
 import { LABS } from "./labs";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -94,6 +94,7 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
   const setLora = (i: number, patch: Partial<LoraUse>) => update({ loras: loras.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const turboFile = lists?.lora.find((m) => m.startsWith(TURBO_PREFIX));
   const turboOn = loras.some(isTurbo);
+  const turboFits = fitsTurbo(p);
   const sp = p.sampling;
 
   return (
@@ -209,6 +210,7 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
               ＋ LoRA を足す
             </button>
             {def.id === "anima" &&
+              (turboOn || turboFits) &&
               (turboOn ? (
                 <button className="small" onClick={() => update({ loras: loras.filter((l) => !isTurbo(l)), sampling: {} })}>
                   Turbo をやめる
@@ -224,7 +226,12 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
               3.8B 用の LoRA だけが使えます。2.9B 用(Turbo LoRA など)は層の数が違うため、そのままでは正しくかかりません。
             </p>
           )}
-          {def.id === "anima" && (
+          {def.id === "anima" && turboOn && !turboFits && (
+            <p className="error" style={{ marginBottom: 0 }}>
+              Turbo LoRA は 2.9B 用です。選んでいる拡散モデル({p.files.unet})には合わないかもしれません。
+            </p>
+          )}
+          {def.id === "anima" && (turboOn || turboFits) && (
             <p className="muted small-text" style={{ marginBottom: 0 }}>
               {turboOn
                 ? "Turbo では CFG を 1 にするため、否定のプロンプトは効きません(NSFW が OFF でも、抑えるのはプロンプトの内容だけです)。"

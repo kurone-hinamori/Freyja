@@ -67,6 +67,8 @@ export const PROMPT_STYLE_LABEL: Record<PromptStyle, string> = {
 export interface EngineDef {
   id: EngineKind;
   label: string;
+  /** 新しく登録するときの名前(省略は label) */
+  defaultName?: string;
   /** 設定の画面に出す説明 */
   note: string;
   /** 必要なファイルと、自動で選ぶときの名前の先頭(なければ自分で選ぶ)、見つからないときに示すファイル */
@@ -203,13 +205,14 @@ const animaSize = (w: number, h: number): [number, number] => {
 };
 
 /**
- * Anima-Gem-2.9B(アニメ調)。構成は ComfyUI の公式テンプレートの Anima Base v1 と同じで、
+ * Anima(アニメ調)の 2B・2.9B と、その派生形。自動で選ぶのは Anima-Gem-2.9B。構成は ComfyUI の公式テンプレートの Anima Base v1 と同じで、
  * ステップ数などと否定のプロンプトはモデルカード(aivv73/Anima-Gem-2.9B の v3)の推奨値
  */
 const anima: EngineDef = {
   id: "anima",
-  label: "Anima-Gem-2.9B",
-  note: "アニメ調専用のモデルです。約1MPで描いて仕上がりの大きさにします。ネガティブプロンプトが効きます。非商用ライセンスです。",
+  label: "Anima(2B / 2.9B)",
+  defaultName: "Anima",
+  note: "アニメ調専用のモデルです。ファイルが「自動」なら Anima-Gem-2.9B を使い、既定のステップ数などもその推奨値です。Anima Base などの派生形は、拡散モデルを選んで、そのモデルの推奨値を入れてください。約1MPで描いて仕上がりの大きさにします。ネガティブプロンプトが効きます。非商用ライセンスです。",
   files: {
     unet: { prefixes: ["Anima-Gem-2.9B-v3.", "Anima-Gem-2.9B-v3", "Anima-Gem-2.9B-v"], need: "Anima-Gem-2.9B-v3.safetensors(models/diffusion_models)" },
     clip: { prefixes: ["qwen_3_06b"], need: "qwen_3_06b_base.safetensors(models/text_encoders)" },
