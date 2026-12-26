@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EngineKind, Settings } from "../types";
 import { activeLoras, ENGINES, engineOf, PROMPT_STYLE_LABEL } from "../lib/comfy";
 import { newId, newProfile } from "../lib/storage";
+import { useDragSort } from "../lib/useDragSort";
 import { LABS } from "./labs";
 
 /** 登録したモデルの一覧。順番を変えたり、増やしたり、消したりする */
@@ -12,13 +13,13 @@ export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) 
 
   const setProfiles = (list: typeof profiles) => onChange({ ...settings, profiles: list });
 
-  const move = (i: number, d: number) => {
-    const j = i + d;
-    if (j < 0 || j >= profiles.length) return;
+  const move = (from: number, to: number) => {
+    if (props.busy || to < 0 || to >= profiles.length) return;
     const list = [...profiles];
-    [list[i], list[j]] = [list[j], list[i]];
+    list.splice(to, 0, ...list.splice(from, 1));
     setProfiles(list);
   };
+  const sort = useDragSort(move);
 
   const add = () => {
     const p = newProfile(engine);
@@ -52,12 +53,17 @@ export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) 
           {profiles.map((p, i) => {
             const def = engineOf(p.engine);
             return (
-              <li key={p.id}>
+              <li key={p.id} {...sort.row(i)}>
+                {profiles.length > 1 && (
+                  <span className={`grip${props.busy ? " disabled" : ""}`} title={props.busy ? "生成中は順番を変えられません" : "ドラッグで順番を変える(Esc で取りやめ)"} {...(props.busy ? {} : sort.handle(i))}>
+                    ⠿
+                  </span>
+                )}
                 <div className="order">
-                  <button className="small ghost" disabled={i === 0 || props.busy} onClick={() => move(i, -1)} title="上へ">
+                  <button className="small ghost" disabled={i === 0 || props.busy} onClick={() => move(i, i - 1)} title="上へ">
                     ▲
                   </button>
-                  <button className="small ghost" disabled={i === profiles.length - 1 || props.busy} onClick={() => move(i, 1)} title="下へ">
+                  <button className="small ghost" disabled={i === profiles.length - 1 || props.busy} onClick={() => move(i, i + 1)} title="下へ">
                     ▼
                   </button>
                 </div>

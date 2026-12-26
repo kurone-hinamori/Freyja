@@ -172,6 +172,12 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 /* ---------------------------------------------------------------- モデル */
 .model-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .model-list li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; }
+.model-list li.sliding { transition: transform 0.12s; }
+.model-list li.dragging { position: relative; z-index: 1; background: var(--panel); border-color: var(--strong); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
+.model-list .grip { align-self: stretch; display: flex; align-items: center; padding: 0 6px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+.model-list .grip:hover { color: var(--text); }
+.model-list .dragging .grip { cursor: grabbing; }
+.model-list .grip.disabled { opacity: 0.35; cursor: default; }
 .model-list .order { display: flex; flex-direction: column; }
 .model-list .order button { padding: 0 6px; line-height: 1.2; font-size: 10px; }
 .model-name { flex: 1; min-width: 0; text-align: left; border: none; background: none; display: flex; flex-direction: column; padding: 2px 4px; }
