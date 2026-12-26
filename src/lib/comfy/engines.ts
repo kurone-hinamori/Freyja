@@ -8,6 +8,7 @@ export type FileKind = keyof Required<ModelFiles>;
 export const FILE_LABEL: Record<FileKind, string> = {
   unet: "拡散モデル(diffusion_models)",
   clip: "テキストエンコーダー(text_encoders)",
+  clip2: "2つ目のテキストエンコーダー(text_encoders)",
   vae: "VAE(vae)",
   ckpt: "チェックポイント(checkpoints)",
 };
@@ -16,6 +17,7 @@ export const FILE_LABEL: Record<FileKind, string> = {
 export const FILE_SOURCE: Record<FileKind, [string, string]> = {
   unet: ["UNETLoader", "unet_name"],
   clip: ["CLIPLoader", "clip_name"],
+  clip2: ["CLIPLoader", "clip_name"],
   vae: ["VAELoader", "vae_name"],
   ckpt: ["CheckpointLoaderSimple", "ckpt_name"],
 };
@@ -69,6 +71,8 @@ export interface EngineDef {
   note: string;
   /** 必要なファイルと、自動で選ぶときの名前の先頭(なければ自分で選ぶ)、見つからないときに示すファイル */
   files: Partial<Record<FileKind, { prefixes: string[]; need: string; optional?: boolean }>>;
+  /** ComfyUI 本体にない、必要なノードと、その入手先 */
+  nodes?: { names: string[]; need: string };
   /** 否定のプロンプトが効くか */
   negative: boolean;
   /** 否定のプロンプトの既定(省略は DEFAULT_NEGATIVE) */
@@ -192,6 +196,12 @@ const minimaxH3: EngineDef = {
   },
 };
 
+/** Anima の推奨の大きさは約1MP。近ければそのまま描き、離れていれば1MPで描いて拡大・縮小する */
+const animaSize = (w: number, h: number): [number, number] => {
+  const mp = (w * h) / 1_048_576;
+  return mp >= 0.85 && mp <= 1.15 ? [round(w, 16), round(h, 16)] : toMegapixels(w, h, 1, 16);
+};
+
 /**
  * Anima-Gem-2.9B(アニメ調)。構成は ComfyUI の公式テンプレートの Anima Base v1 と同じで、
  * ステップ数などと否定のプロンプトはモデルカード(aivv73/Anima-Gem-2.9B の v3)の推奨値
@@ -210,17 +220,49 @@ const anima: EngineDef = {
     "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text, 3d, cgi, 2.5d, semi-realistic, photorealistic, plastic skin, bad anatomy, bad hands, extra fingers, fused fingers, missing fingers, mutated hands, deformed eyes",
   promptStyle: "hybrid",
   sampling: { steps: 30, cfg: 4.5, sampler: "euler", scheduler: "sgm_uniform" },
-  // 推奨の大きさは約1MP。近ければそのまま描き、離れていれば1MPで描いて拡大・縮小する
-  drawSize: (w, h) => {
-    const mp = (w * h) / 1_048_576;
-    return mp >= 0.85 && mp <= 1.15 ? [round(w, 16), round(h, 16)] : toMegapixels(w, h, 1, 16);
-  },
+  drawSize: animaSize,
   build: (g, f, r, [w, h], sp) => {
     Object.assign(g, {
       unet: { class_type: "UNETLoader", inputs: { unet_name: f.unet, weight_dtype: "default" } },
       clip: { class_type: "CLIPLoader", inputs: { clip_name: f.clip, type: "stable_diffusion", device: "default" } },
       vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
       positive: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.prompt } },
+      negative: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.negative } },
+      latent: { class_type: "EmptyLatentImage", inputs: { width: w, height: h, batch_size: 1 } },
+      sampler: ksampler(["unet", 0], r.seed, sp, ["latent", 0]),
+      decode: { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: ["vae", 0] } },
+    } satisfies Graph);
+    return ["decode", 0];
+  },
+};
+
+/**
+ * Anima-Gem-3.8B(アニメ調)。テキストエンコーダーを2つ使い、追加ノード(comfyui-anima-3-8B)で読み込む。
+ * 構成はモデルカード(aivv73/Anima-Gem-3.8B の v1)のワークフロー、ステップ数などと否定のプロンプトは推奨値
+ */
+const anima38: EngineDef = {
+  id: "anima38",
+  label: "Anima-Gem-3.8B",
+  note: "アニメ調専用のモデルです。2.9B より層が多く、テキストエンコーダーを2つ使います。ComfyUI に追加ノード comfyui-anima-3-8B が必要です。約1MPで描いて仕上がりの大きさにします。ネガティブプロンプトが効きます。非商用ライセンスです。",
+  files: {
+    unet: { prefixes: ["Anima-Gem-3.8B-v1.", "Anima-Gem-3.8B-v"], need: "Anima-Gem-3.8B-v1.safetensors(models/diffusion_models)" },
+    clip: { prefixes: ["qwen_3_06b"], need: "qwen_3_06b_base.safetensors(models/text_encoders)" },
+    clip2: { prefixes: ["qwen35_4b"], need: "qwen35_4b.safetensors(models/text_encoders)" },
+    vae: { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" },
+  },
+  nodes: { names: ["Anima38BV2Loader", "AnimaQwen35Loader", "Anima38BV2Prompt"], need: "comfyui-anima-3-8B(github.com/aivv73/comfyui-anima-3-8B)" },
+  negative: true,
+  defaultNegative: "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, bad anatomy, bad hands, extra fingers, deformed eyes",
+  promptStyle: "hybrid",
+  sampling: { steps: 30, cfg: 5, sampler: "res_multistep", scheduler: "beta" },
+  drawSize: animaSize,
+  build: (g, f, r, [w, h], sp) => {
+    Object.assign(g, {
+      unet: { class_type: "Anima38BV2Loader", inputs: { model_name: f.unet } },
+      clip: { class_type: "CLIPLoader", inputs: { clip_name: f.clip, type: "stable_diffusion", device: "default" } },
+      clip2: { class_type: "AnimaQwen35Loader", inputs: { qwen35_model: f.clip2 } },
+      vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
+      positive: { class_type: "Anima38BV2Prompt", inputs: { model: ["unet", 0], native_clip: ["clip", 0], qwen35_clip: ["clip2", 0], prompt: r.prompt } },
       negative: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.negative } },
       latent: { class_type: "EmptyLatentImage", inputs: { width: w, height: h, batch_size: 1 } },
       sampler: ksampler(["unet", 0], r.seed, sp, ["latent", 0]),
@@ -272,7 +314,7 @@ const custom: EngineDef = {
   },
 };
 
-export const ENGINES: Record<EngineKind, EngineDef> = { moss, minimax_h3: minimaxH3, anima, checkpoint, custom };
+export const ENGINES: Record<EngineKind, EngineDef> = { moss, minimax_h3: minimaxH3, anima, anima38, checkpoint, custom };
 
 export const engineOf = (id: EngineKind | undefined): EngineDef => ENGINES[id ?? "moss"] ?? moss;
 

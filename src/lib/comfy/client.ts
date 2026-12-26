@@ -1,6 +1,6 @@
 import { fetch } from "@tauri-apps/plugin-http";
 import type { ModelProfile, Settings } from "../../types";
-import { type FileKind, type ImageRequest, type ResolvedFiles, activeLoras, applyLoras, engineOf, FILE_SOURCE, fileKindsOf, resolveSampling } from "./engines";
+import { type FileKind, type ImageRequest, type ResolvedFiles, activeLoras, applyLoras, ENGINES, engineOf, FILE_SOURCE, fileKindsOf, resolveSampling } from "./engines";
 import { customWorkflow } from "./custom";
 import type { Graph, Link } from "./graph";
 
@@ -57,15 +57,17 @@ async function optionsOf(s: Url, node: string, input: string): Promise<string[]>
   return ((spec[1] as { options?: string[] } | undefined)?.options ?? []) as string[];
 }
 
-export type FileLists = Record<FileKind | "lora", string[]>;
+/** nodes は、種類ごとに必要な追加ノードのうち、ComfyUI にあるもの */
+export type FileLists = Record<FileKind | "lora" | "nodes", string[]>;
 
 /** ComfyUI にあるモデルのファイルの一覧(ノードがなければ空) */
 export async function comfyFileLists(s: Url): Promise<FileLists> {
   const kinds = Object.keys(FILE_SOURCE) as FileKind[];
   // 1つも取れなければ、接続できていない
   await comfyStats(s);
-  const [lora, ...lists] = await Promise.all([comfyLoraList(s), ...kinds.map((k) => optionsOf(s, ...FILE_SOURCE[k]).catch(() => [] as string[]))]);
-  return { ...Object.fromEntries(kinds.map((k, i) => [k, lists[i]])), lora } as FileLists;
+  const extra = Object.values(ENGINES).flatMap((d) => d.nodes?.names ?? []);
+  const [found, lora, ...lists] = await Promise.all([hasNodes(s, extra), comfyLoraList(s), ...kinds.map((k) => optionsOf(s, ...FILE_SOURCE[k]).catch(() => [] as string[]))]);
+  return { ...Object.fromEntries(kinds.map((k, i) => [k, lists[i]])), lora, nodes: extra.filter((n) => found[n]) } as FileLists;
 }
 
 /** ComfyUI の KSampler で選べるサンプラーとスケジューラー */
@@ -94,7 +96,8 @@ export function resolveFiles(p: ModelProfile, lists: FileLists): ResolvedFiles {
     else if (!spec.optional) missing.push(spec.need);
   }
   if (def.id !== "custom") for (const l of activeLoras(p.loras)) if (!lists.lora.includes(l.name)) missing.push(`${l.name}(LoRA、models/loras)`);
-  if (missing.length) throw new Error(`「${p.name}」のファイルが見つかりません:${missing.join("、")}`);
+  if (def.nodes?.names.some((n) => !lists.nodes.includes(n))) missing.push(`追加ノード ${def.nodes.need}`);
+  if (missing.length) throw new Error(`「${p.name}」に必要なものが見つかりません:${missing.join("、")}`);
   return out;
 }
 
@@ -171,7 +174,7 @@ type Queue = { queue_running: unknown[][]; queue_pending: unknown[][] };
 /** ワークフローが読み込むモデルのファイル(拡散モデル・チェックポイント・テキストエンコーダー) */
 function modelFilesOf(g: Graph): string[] {
   const names = Object.values(g).flatMap((n) =>
-    Object.entries(n.inputs ?? {}).filter(([k, v]) => typeof v === "string" && /^(unet_name|ckpt_name|clip_name\d*)$/.test(k)).map(([, v]) => v as string),
+    Object.entries(n.inputs ?? {}).filter(([k, v]) => typeof v === "string" && /^(unet_name|ckpt_name|clip_name\d*|model_name|qwen35_model)$/.test(k)).map(([, v]) => v as string),
   );
   return [...new Set(names)].sort();
 }

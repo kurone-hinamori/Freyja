@@ -1,8 +1,8 @@
 import type { LoraUse, ModelProfile } from "../types";
-import { applyLoras, ENGINES, type ResolvedFiles, type Sampling } from "./comfy/engines";
+import { applyLoras, engineOf, type ResolvedFiles, type Sampling } from "./comfy/engines";
 import type { Graph, Link } from "./comfy/graph";
 
-// Anima-Gem-2.9B の専用ページで使う、Turbo LoRA と画家タグの処理。
+// Anima-Gem-2.9B・3.8B の専用ページで使う、Turbo LoRA(2.9B だけ)と画家タグの処理。
 
 /** Turbo LoRA のファイル名の先頭と、ないときに示すファイル */
 export const TURBO_PREFIX = "Anima-Gem-2.9B-Turbo-LoRA";
@@ -48,7 +48,7 @@ export interface AnimaRequest {
 
 /** 1つの条件で描くワークフロー(比較の画面と同じ構成に、枚数と LoRA を足す)。画像は image に出る */
 export function animaGraph(r: AnimaRequest): Graph {
-  const def = ENGINES.anima;
+  const def = engineOf(r.profile.engine);
   const [w, h] = def.drawSize(r.width, r.height, r.profile);
   const g: Graph = {};
   let image: Link = def.build(g, r.files, r, [w, h], r.sp);

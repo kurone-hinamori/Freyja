@@ -219,6 +219,11 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
                 </button>
               ))}
           </div>
+          {def.id === "anima38" && (
+            <p className="muted small-text" style={{ marginBottom: 0 }}>
+              3.8B 用の LoRA だけが使えます。2.9B 用(Turbo LoRA など)は層の数が違うため、そのままでは正しくかかりません。
+            </p>
+          )}
           {def.id === "anima" && (
             <p className="muted small-text" style={{ marginBottom: 0 }}>
               {turboOn

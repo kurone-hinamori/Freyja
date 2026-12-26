@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { animaGraph, isTurbo, MAX_ARTISTS, parseArtists, TURBO_NEED, TURBO_PREFIX, TURBO_STEPS, turboSampling, withArtist } from "../../lib/anima";
-import { comfyLoraList, ENGINES, progressText, runGraph, type Sampling } from "../../lib/comfy";
+import { comfyLoraList, engineOf, progressText, runGraph, type Sampling } from "../../lib/comfy";
 import { makePrompts, withAffixes } from "../../lib/prompts";
 import { secondsText } from "../../lib/shots";
 import { useLabJob } from "../../lib/useLabJob";
@@ -20,11 +20,14 @@ interface Result {
   prompt: string;
 }
 
-/** Anima-Gem-2.9B の専用ページ。Turbo LoRA のあり・なしと、画家タグごとの画風を、同じ seed で並べて比べる */
+/** Anima-Gem-2.9B・3.8B の専用ページ。Turbo LoRA のあり・なし(2.9B だけ)と、画家タグごとの画風を、同じ seed で並べて比べる */
 export function AnimaLab(props: LabProps) {
   const { settings, profile } = props;
   const job = useLabJob(settings, profile);
   const busy = job.busy;
+  const def = engineOf(profile.engine);
+  // Turbo LoRA は 2.9B 用。層の数が違う 3.8B には使えない
+  const hasTurbo = profile.engine === "anima";
   const [input, setInput] = useState<LabInput>(DEFAULT_LAB_INPUT);
 
   const [text, setText] = useState("");
@@ -33,10 +36,10 @@ export function AnimaLab(props: LabProps) {
   const [promptFrom, setPromptFrom] = useState<{ text: string; nsfw: boolean } | null>(null);
   const stale = !!text.trim() && (!prompt.trim() || promptFrom?.text !== text || promptFrom.nsfw !== input.nsfw);
 
-  const [turbo, setTurbo] = useState(() => !!profile.loras?.some(isTurbo));
+  const [turbo, setTurbo] = useState(() => hasTurbo && !!profile.loras?.some(isTurbo));
   const [turboSteps, setTurboSteps] = useState<number>(6);
   const [turboCompare, setTurboCompare] = useState(true);
-  const [useArtists, setUseArtists] = useState(false);
+  const [useArtists, setUseArtists] = useState(!hasTurbo);
   const [artistText, setArtistText] = useState("");
   const [plainArtist, setPlainArtist] = useState(true);
   /** Turbo LoRA のファイル(null は ComfyUI にない、undefined はまだ調べていない) */
@@ -93,7 +96,7 @@ export function AnimaLab(props: LabProps) {
       // モデルの設定が Turbo のときは、「通常」の描き方を種類の既定値に戻す
       const own = profile.loras ?? [];
       const others = own.filter((l) => !isTurbo(l));
-      const normal: Sampling = own.some(isTurbo) ? ENGINES.anima.sampling! : c.sp;
+      const normal: Sampling = own.some(isTurbo) ? def.sampling! : c.sp;
 
       const groups: { label: string; images?: Uint8Array[]; note: string }[] = [];
       for (const [i, v] of variants.entries()) {
@@ -136,11 +139,15 @@ export function AnimaLab(props: LabProps) {
       <header className="page-head">
         <h2 className="grow">
           {profile.name}
-          <span className="reading">Anima-Gem-2.9B の専用ページ</span>
+          <span className="reading">{def.label} の専用ページ</span>
         </h2>
         <button onClick={props.onOpenSettings}>このモデルの設定</button>
       </header>
-      <p className="muted">Turbo LoRA のあり・なしと、画家タグごとの画風を、同じ seed で並べて比べます。両方を同時にも使えます。ファイルと通常のステップ数などは、このモデルの設定を使います。</p>
+      <p className="muted">
+        {hasTurbo
+          ? "Turbo LoRA のあり・なしと、画家タグごとの画風を、同じ seed で並べて比べます。両方を同時にも使えます。ファイルと通常のステップ数などは、このモデルの設定を使います。"
+          : "画家タグごとの画風を、同じ seed で並べて比べます。ファイルとステップ数などは、このモデルの設定を使います。"}
+      </p>
 
       <section className="card">
         <LabControls value={input} onChange={setInput} disabled={busy} />
@@ -171,13 +178,15 @@ export function AnimaLab(props: LabProps) {
         </div>
 
         <div className="lab-options">
-          <label className="check">
-            <input type="checkbox" checked={turbo} disabled={busy} onChange={(e) => setTurbo(e.target.checked)} />
-            <span>
-              <strong>Turbo LoRA</strong>
-              <span className="muted small-text">4〜8ステップで速く描きます(CFG 1、euler / simple)。CFG 1 では否定のプロンプトが効かないため、NSFW が OFF でも、抑えるのはプロンプトの内容だけになります。</span>
-            </span>
-          </label>
+          {hasTurbo && (
+            <label className="check">
+              <input type="checkbox" checked={turbo} disabled={busy} onChange={(e) => setTurbo(e.target.checked)} />
+              <span>
+                <strong>Turbo LoRA</strong>
+                <span className="muted small-text">4〜8ステップで速く描きます(CFG 1、euler / simple)。CFG 1 では否定のプロンプトが効かないため、NSFW が OFF でも、抑えるのはプロンプトの内容だけになります。</span>
+              </span>
+            </label>
+          )}
           {turbo && (
             <div className="row lab-sub">
               <label className="field inline">

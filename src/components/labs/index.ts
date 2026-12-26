@@ -15,6 +15,7 @@ export interface LabProps {
 export const LABS: Partial<Record<EngineKind, { page: ComponentType<LabProps>; features: string }>> = {
   moss: { page: MossLab, features: "プロンプトエンハンサー・レイアウト(BBOX)・画像編集" },
   anima: { page: AnimaLab, features: "Turbo LoRA・画家タグの比較" },
+  anima38: { page: AnimaLab, features: "画家タグの比較" },
   checkpoint: { page: SdxlLab, features: "高解像度の仕上げ・絵師とキャラクターのタグ・品質タグの比較" },
 };
 

@@ -1,5 +1,5 @@
 /** 画像生成のモデルの種類(ワークフローの組み立て方) */
-export type EngineKind = "moss" | "minimax_h3" | "anima" | "checkpoint" | "custom";
+export type EngineKind = "moss" | "minimax_h3" | "anima" | "anima38" | "checkpoint" | "custom";
 
 /** モデルに渡すプロンプトの書き方 */
 export type PromptStyle = "natural" | "tags" | "hybrid" | "japanese";
@@ -15,6 +15,8 @@ export interface SamplingParams {
 export interface ModelFiles {
   unet?: string;
   clip?: string;
+  /** 2つ目のテキストエンコーダー(Anima-Gem-3.8B だけ使う) */
+  clip2?: string;
   vae?: string;
   ckpt?: string;
 }
