@@ -275,6 +275,52 @@ const anima38: EngineDef = {
   },
 };
 
+/**
+ * Anima Delta Mix 3.8B Qwen 3.5(Anima 3.8B に、ほかのモデルの重みを層ごとに混ぜた派生形)。
+ * 作者の追加ノードで、中央の24層に 4B のテキストエンコーダーを直接効かせる。
+ * 構成とステップ数などは、モデルカード(Ajax21422/Anima-Delta-Mix-3.8B-Qwen3.5 の V6)のワークフローの値
+ */
+const animaDelta: EngineDef = {
+  id: "anima_delta",
+  label: "Anima Delta Mix 3.8B Qwen 3.5",
+  defaultName: "Anima Delta Mix 3.8B",
+  note: "アニメ調専用のモデルです。Anima 3.8B に複数のモデルを混ぜた派生形で、テキストエンコーダーを2つ使います。ComfyUI に追加ノード ComfyUI-Anima-Delta-Q35-V3・comfyui-qwen35-anima・comfyui-anima-3-8B が必要です。約1MPで描いて仕上がりの大きさにします。ネガティブプロンプトが効きます。非商用ライセンスです。",
+  files: {
+    unet: { prefixes: ["DeltaMix 3.8 1.1 V6.", "DeltaMix 3.8 1.1 V"], need: "DeltaMix 3.8 1.1 V6.safetensors(models/diffusion_models)" },
+    clip: { prefixes: ["qwen_3_06b"], need: "qwen_3_06b_base.safetensors(models/text_encoders)" },
+    clip2: { prefixes: ["qwen35_4b"], need: "qwen35_4b.safetensors(models/text_encoders)" },
+    vae: { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" },
+  },
+  nodes: {
+    names: ["AnimaQ35V3ClipLoader", "AnimaQ35V3Attach", "AnimaQ35V3Prompt", "LoadQwen35AnimaCLIP", "AnimaQwen35Loader"],
+    need: "ComfyUI-Anima-Delta-Q35-V3(huggingface.co/Ajax21422/Anima-Delta-Mix-3.8B-Qwen3.5)、comfyui-qwen35-anima(github.com/GumGum10/comfyui-qwen35-anima)、comfyui-anima-3-8B(github.com/aivv73/comfyui-anima-3-8B)",
+  },
+  negative: true,
+  defaultNegative: "bad fingers, bad hands, score_1, score_2, score_3, worst quality, lowres, bad quality, very displeasing, displeasing, jpeg artifacts, blurry, artist name, signature, watermark",
+  promptStyle: "hybrid",
+  sampling: { steps: 40, cfg: 5, sampler: "euler_ancestral", scheduler: "simple" },
+  drawSize: animaSize,
+  build: (g, f, r, [w, h], sp) => {
+    const encode = (prompt: string) => ({
+      class_type: "AnimaQ35V3Prompt",
+      inputs: { model: ["attach", 0] as Link, native_clip: ["clip", 0] as Link, qwen35_clip: ["clip", 1] as Link, prompt },
+    });
+    Object.assign(g, {
+      unet: { class_type: "UNETLoader", inputs: { unet_name: f.unet, weight_dtype: "default" } },
+      clip: { class_type: "AnimaQ35V3ClipLoader", inputs: { qwen35_model: f.clip2, clip_format: "Native 0.6 + q4b strong", native_model: f.clip } },
+      // connector は追加ノードに同梱のもの(strong では使わないが、入力は必須)
+      attach: { class_type: "AnimaQ35V3Attach", inputs: { model: ["unet", 0], mode_clip: ["clip", 0], connector: "anima_connector_only.safetensors", sidecar_file: "", bridge_file: "", raw_emit: false } },
+      vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
+      positive: encode(r.prompt),
+      negative: encode(r.negative),
+      latent: { class_type: "EmptyLatentImage", inputs: { width: w, height: h, batch_size: 1 } },
+      sampler: ksampler(["attach", 0], r.seed, sp, ["latent", 0]),
+      decode: { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: ["vae", 0] } },
+    } satisfies Graph);
+    return ["decode", 0];
+  },
+};
+
 /** チェックポイント1つで動くモデル(SD1.5・SDXL・Illustrious・Pony など) */
 const checkpoint: EngineDef = {
   id: "checkpoint",
@@ -317,7 +363,7 @@ const custom: EngineDef = {
   },
 };
 
-export const ENGINES: Record<EngineKind, EngineDef> = { moss, minimax_h3: minimaxH3, anima, anima38, checkpoint, custom };
+export const ENGINES: Record<EngineKind, EngineDef> = { moss, minimax_h3: minimaxH3, anima, anima38, anima_delta: animaDelta, checkpoint, custom };
 
 export const engineOf = (id: EngineKind | undefined): EngineDef => ENGINES[id ?? "moss"] ?? moss;
 

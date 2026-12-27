@@ -227,7 +227,7 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
                 </button>
               ))}
           </div>
-          {def.id === "anima38" && (
+          {(def.id === "anima38" || def.id === "anima_delta") && (
             <p className="muted small-text" style={{ marginBottom: 0 }}>
               3.8B 用の LoRA だけが使えます。2.9B 用(Turbo LoRA など)は層の数が違うため、そのままでは正しくかかりません。
             </p>

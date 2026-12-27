@@ -255,7 +255,7 @@ type Queue = { queue_running: unknown[][]; queue_pending: unknown[][] };
 /** ワークフローが読み込むモデルのファイル(拡散モデル・チェックポイント・テキストエンコーダー) */
 function modelFilesOf(g: Graph): string[] {
   const names = Object.values(g).flatMap((n) =>
-    Object.entries(n.inputs ?? {}).filter(([k, v]) => typeof v === "string" && /^(unet_name|ckpt_name|clip_name\d*|model_name|qwen35_model)$/.test(k)).map(([, v]) => v as string),
+    Object.entries(n.inputs ?? {}).filter(([k, v]) => typeof v === "string" && /^(unet_name|ckpt_name|clip_name\d*|model_name|qwen35_model|native_model)$/.test(k)).map(([, v]) => v as string),
   );
   return [...new Set(names)].sort();
 }

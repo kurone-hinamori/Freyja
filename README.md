@@ -13,8 +13,8 @@ ComfyUI の画像生成モデルを、同じ文章・同じ seed・同じ大き�
 
 1. **設定**:ComfyUI と Ollama の接続を確かめ、プロンプトを作る Ollama のモデルを選びます。
 2. **モデル**:比べたい画像生成のモデルを登録します。モデルごとに設定の画面があり、次を決められます。
-   - 種類:MOSS-Image / MiniMax-H3-Image / Anima(2B / 2.9B)/ Anima-Gem-3.8B / チェックポイント(SD1.5・SDXL など)/ カスタム(ComfyUI で書き出したワークフロー)
-   - ComfyUI のファイル(MOSS-Image・MiniMax-H3-Image・Anima-Gem-2.9B・Anima-Gem-3.8B は自動で選びます)。Anima-Gem-3.8B は、ComfyUI に追加ノード [comfyui-anima-3-8B](https://github.com/aivv73/comfyui-anima-3-8B) も必要です
+   - 種類:MOSS-Image / MiniMax-H3-Image / Anima(2B / 2.9B)/ Anima-Gem-3.8B / Anima Delta Mix 3.8B Qwen 3.5 / チェックポイント(SD1.5・SDXL など)/ カスタム(ComfyUI で書き出したワークフロー)
+   - ComfyUI のファイル(MOSS-Image・MiniMax-H3-Image・Anima-Gem-2.9B・Anima-Gem-3.8B・Anima Delta Mix 3.8B は自動で選びます)。Anima-Gem-3.8B は、ComfyUI に追加ノード [comfyui-anima-3-8B](https://github.com/aivv73/comfyui-anima-3-8B) も必要です。Anima Delta Mix 3.8B は、それに加えて [ComfyUI-Anima-Delta-Q35-V3](https://huggingface.co/Ajax21422/Anima-Delta-Mix-3.8B-Qwen3.5) と [comfyui-qwen35-anima](https://github.com/GumGum10/comfyui-qwen35-anima) が必要です
    - Anima(2B / 2.9B)は、自動では Anima-Gem-2.9B を使います。Anima Base などの派生形は、拡散モデルを選び、そのモデルの推奨のステップ数などを入れます
    - LoRA(いくつでも重ねられ、強さも決められます)。Anima-Gem-2.9B は「Turbo の設定にする」で Turbo LoRA とステップ数などをまとめて入れられます
    - ステップ数・CFG・サンプラー・スケジューラー
@@ -39,7 +39,7 @@ ComfyUI の画像生成モデルを、同じ文章・同じ seed・同じ大き�
    - **Anima(2B / 2.9B)**
      - Turbo LoRA(`Anima-Gem-2.9B-Turbo-LoRA.safetensors`。2.9B のファイルを選んでいるときだけ):4〜8ステップで描き、通常の描き方と同じ seed で並べます。所要時間も出ます。
      - 画家タグ:`@画家名` をプロンプトに足し、画家ごとの画風を同じ seed で並べます。Turbo LoRA と同時にも使えます。
-   - **Anima-Gem-3.8B**
+   - **Anima-Gem-3.8B・Anima Delta Mix 3.8B**
      - 画家タグ:Anima(2B / 2.9B)と同じです。Turbo LoRA は 2.9B 用なので使えません。
    - **チェックポイント**(NoobAI-XL・WAI-illustrious など、SDXL のアニメ系向け)
      - 高解像度の仕上げ:描いた画像を広げて弱く描き直し、仕上げの前後を並べます(既定は1.5倍・強さ0.4・20ステップ)。
