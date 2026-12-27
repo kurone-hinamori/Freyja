@@ -182,6 +182,10 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 .model-list .order button { padding: 0 6px; line-height: 1.2; font-size: 10px; }
 .model-name { flex: 1; min-width: 0; text-align: left; border: none; background: none; display: flex; flex-direction: column; padding: 2px 4px; }
 .model-name:hover:not(:disabled) { background: var(--hover); }
+.licenses { display: flex; gap: 4px; flex: none; margin-right: 4px; }
+.license { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; }
+.license-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; }
+.license-legend > span { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ---------------------------------------------------------------- 専用ページ */
 .nav-label { font-size: 11px; color: var(--muted); padding: 12px 10px 2px; letter-spacing: 0.1em; }
