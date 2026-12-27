@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { CompareInput, ModelProfile, PromptStyle, Run, RunResult, Settings, Shot } from "../types";
-import { buildWorkflow, comfyFileLists, connectError, type FileLists, negativeOf, progressText, resolveFiles, runWorkflow } from "./comfy";
-import { makePrompts, withAffixes, withNsfwNegative } from "./prompts";
+import { buildWorkflow, comfyFileLists, connectError, engineOf, type FileLists, negativeOf, progressText, resolveFiles, runWorkflow } from "./comfy";
+import { makePrompts, withAffixes, withSafeTag, withNsfwNegative } from "./prompts";
 import { sameMachine, unloadModel } from "./ollama";
 import { countOf } from "./shots";
 import { newId, saveRun, saveRunFile } from "./storage";
@@ -25,7 +25,7 @@ export interface CompareState {
 /** プロンプトの書き方ごとの、モデルに渡すプロンプトと否定のプロンプト */
 function promptFor(p: ModelProfile, prompts: Run["prompts"], nsfw: boolean) {
   return {
-    prompt: withAffixes(prompts[p.promptStyle] ?? "", p),
+    prompt: withAffixes(withSafeTag(prompts[p.promptStyle] ?? "", engineOf(p.engine).safeTag, nsfw), p),
     negative: withNsfwNegative(negativeOf(p), nsfw),
   };
 }

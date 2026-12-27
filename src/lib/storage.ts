@@ -20,7 +20,7 @@ export function newProfile(engine: EngineKind, name?: string): ModelProfile {
     loras: [],
     sampling: {},
     promptStyle: def.promptStyle,
-    prefix: engine === "checkpoint" ? "masterpiece, best quality" : "",
+    prefix: def.defaultPrefix ?? "",
     suffix: "",
     negative: "",
     megapixels: engine === "checkpoint" ? 1 : undefined,

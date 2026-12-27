@@ -79,6 +79,10 @@ export interface EngineDef {
   negative: boolean;
   /** 否定のプロンプトの既定(省略は DEFAULT_NEGATIVE) */
   defaultNegative?: string;
+  /** 新しく登録するときの、プロンプトの前に足す語句 */
+  defaultPrefix?: string;
+  /** NSFW が OFF のとき、プロンプトの前(登録した語句の後)に足すタグ。否定のプロンプトが効かないモデルで使う */
+  safeTag?: string;
   /** 新しく登録するときのプロンプトの書き方 */
   promptStyle: PromptStyle;
   /** ステップ数などを設定できるか(カスタムはワークフローのまま) */
@@ -198,10 +202,33 @@ const minimaxH3: EngineDef = {
   },
 };
 
-/** Anima の推奨の大きさは約1MP。近ければそのまま描き、離れていれば1MPで描いて拡大・縮小する */
+/** Anima と MOSS Anime Turbo の推奨の大きさは約1MP。近ければそのまま描き、離れていれば1MPで描いて拡大・縮小する */
 const animaSize = (w: number, h: number): [number, number] => {
   const mp = (w * h) / 1_048_576;
   return mp >= 0.85 && mp <= 1.15 ? [round(w, 16), round(h, 16)] : toMegapixels(w, h, 1, 16);
+};
+
+/**
+ * MOSS Anime Turbo AIO(MOSS-Image をアニメ調に追加学習し、Turbo を焼き込んだ派生形)。
+ * 値はモデルカード(Langzaigg/moss_anime_turbo_aio の v2.0s)の推奨。CFG 1 なので否定のプロンプトは効かず、
+ * 何も書かないと NSFW に寄りやすいため、NSFW が OFF のときは推奨どおり safe のタグを足す
+ */
+const mossAnime: EngineDef = {
+  id: "moss_anime",
+  label: "MOSS Anime Turbo AIO",
+  note: "MOSS-Image をアニメ調にした派生形です。8ステップで描けます(4〜10)。約1MPで描いて仕上がりの大きさにします。CFG 1 のためネガティブプロンプトは効きません。NSFW に寄りやすいモデルなので、NSFW が OFF のときはプロンプトに safe を足します。",
+  files: {
+    unet: { prefixes: ["moss_anime_turbo_aio_v2.0s_int8", "moss_anime_turbo_aio_v2.0s", "moss_anime_turbo_aio"], need: "moss_anime_turbo_aio_v2.0s_int8_convrot_diffusion.safetensors(models/diffusion_models)" },
+    clip: { prefixes: ["qwen3.5_9b", "mossImage_sft_txt"], need: "qwen3.5_9b_w4a8_gptq.safetensors(models/text_encoders)" },
+    vae: { prefixes: ["flux2-vae"], need: "flux2-vae_small.safetensors(models/vae)" },
+  },
+  negative: false,
+  defaultPrefix: "masterpiece, best quality",
+  safeTag: "safe",
+  promptStyle: "hybrid",
+  sampling: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
+  drawSize: animaSize,
+  build: moss.build,
 };
 
 /**
@@ -325,6 +352,7 @@ const animaDelta: EngineDef = {
 const checkpoint: EngineDef = {
   id: "checkpoint",
   label: "チェックポイント(SD1.5 / SDXL など)",
+  defaultPrefix: "masterpiece, best quality",
   note: "checkpoints フォルダーのモデル1つで描きます。描く大きさ(メガピクセル)はモデルに合わせてください(SD1.5 は 0.25、SDXL 系は 1)。",
   files: {
     ckpt: { prefixes: [], need: "使うチェックポイント(models/checkpoints)" },
@@ -363,7 +391,7 @@ const custom: EngineDef = {
   },
 };
 
-export const ENGINES: Record<EngineKind, EngineDef> = { moss, minimax_h3: minimaxH3, anima, anima38, anima_delta: animaDelta, checkpoint, custom };
+export const ENGINES: Record<EngineKind, EngineDef> = { moss, moss_anime: mossAnime, minimax_h3: minimaxH3, anima, anima38, anima_delta: animaDelta, checkpoint, custom };
 
 export const engineOf = (id: EngineKind | undefined): EngineDef => ENGINES[id ?? "moss"] ?? moss;
 

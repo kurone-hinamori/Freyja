@@ -35,6 +35,11 @@ export function withNsfwNegative(negative: string, nsfw: boolean): string {
   return /\bnsfw\b/i.test(negative) ? negative : `${NSFW_NEGATIVE}, ${negative}`;
 }
 
+/** NSFW が OFF のとき、一般向けを表すタグを先頭に足す(tag は、否定のプロンプトが効かないモデルの種類だけが持つ) */
+export function withSafeTag(prompt: string, tag: string | undefined, nsfw: boolean): string {
+  return tag && !nsfw && prompt.trim() ? `${tag}, ${prompt.trim()}` : prompt;
+}
+
 /** 日本語の文章から、要る書き方のプロンプトを作る */
 export async function makePrompts(s: Settings, text: string, styles: PromptStyle[], nsfw: boolean, signal?: AbortSignal): Promise<Partial<Record<PromptStyle, string>>> {
   const out: Partial<Record<PromptStyle, string>> = {};
