@@ -29,6 +29,25 @@ export function newProfile(engine: EngineKind, name?: string): ModelProfile {
   };
 }
 
+/**
+ * 登録したモデルの種類を替えるときの変更。種類が変わると、ファイル・LoRA・ステップ数の意味が変わるので空に戻す。
+ * 前に足す語句は、前の種類の既定のままなら新しい種類の既定に替え、利用者が書き換えたもの(消したものも)は残す
+ */
+export function switchEngine(p: ModelProfile, engine: EngineKind): Partial<ModelProfile> {
+  const def = engineOf(engine);
+  const untouched = p.prefix.trim() === (engineOf(p.engine).defaultPrefix ?? "");
+  return {
+    engine,
+    files: {},
+    loras: [],
+    sampling: {},
+    promptStyle: def.promptStyle,
+    prefix: untouched ? (def.defaultPrefix ?? "") : p.prefix,
+    megapixels: engine === "checkpoint" ? (p.megapixels ?? 1) : p.megapixels,
+    workflow: p.workflow ?? "",
+  };
+}
+
 /** 初めて起動したときに登録しておくモデル(Euros・Notos と同じ2つ) */
 const STARTER: () => ModelProfile[] = () => [newProfile("moss"), newProfile("minimax_h3")];
 

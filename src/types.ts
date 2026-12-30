@@ -1,5 +1,5 @@
 /** 画像生成のモデルの種類(ワークフローの組み立て方) */
-export type EngineKind = "moss" | "moss_anime" | "minimax_h3" | "anima" | "anima38" | "anima_delta" | "checkpoint" | "custom";
+export type EngineKind = "moss" | "moss_anime" | "minimax_h3" | "anima" | "anima38" | "anima_delta" | "k2_anilume" | "checkpoint" | "custom";
 
 /** モデルに渡すプロンプトの書き方 */
 export type PromptStyle = "natural" | "tags" | "hybrid" | "japanese";
