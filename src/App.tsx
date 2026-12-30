@@ -33,6 +33,7 @@ export default function App() {
   /** 左のメニューの幅。ドラッグしている間だけ dragWidth を使い、離したら設定に保存する */
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const sideWidth = dragWidth ?? clampSide(settings.sideWidth);
+  const labList = useRef<HTMLDivElement>(null);
   const labProfiles = settings.profiles.filter(hasLab);
 
   useEffect(() => {
@@ -46,6 +47,11 @@ export default function App() {
       .then(setVersion)
       .catch(() => undefined);
   }, []);
+
+  // モデルの一覧などから専用ページを開いたとき、左の一覧でも選択中の項目が見えるようにする
+  useEffect(() => {
+    if (view.kind === "lab") labList.current?.querySelector(".nav.active")?.scrollIntoView({ block: "nearest" });
+  }, [view]);
 
   const changeSettings = (s: Settings) => {
     setSettings(s);
@@ -63,25 +69,33 @@ export default function App() {
   return (
     <div className="app" style={{ gridTemplateColumns: `min(${sideWidth}px, 45vw) minmax(0, 1fr)` }}>
       <aside className="side">
-        <div className="brand">FREYJA</div>
-        {nav("比較", { kind: "compare" }, view.kind === "compare")}
-        {nav("履歴", { kind: "history" }, view.kind === "history")}
-        {nav("モデル", { kind: "models" }, view.kind === "models" || view.kind === "model")}
-        {labProfiles.length > 0 && <div className="nav-label">専用ページ</div>}
-        {labProfiles.map((p) => (
-          <div key={p.id} className="nav-sub">
-            {nav(p.name, { kind: "lab", id: p.id }, view.kind === "lab" && view.id === p.id)}
-          </div>
-        ))}
-        {compare.busy && (
-          <div className="side-run">
-            <span className="running small-text">生成中</span>
-            <span className="muted small-text">{compare.status}</span>
-          </div>
-        )}
-        <div className="spacer" />
-        {nav("設定", { kind: "settings" }, view.kind === "settings")}
-        {version && <div className="version">v{version}</div>}
+        <div className="side-body">
+          <div className="brand">FREYJA</div>
+          {nav("比較", { kind: "compare" }, view.kind === "compare")}
+          {nav("履歴", { kind: "history" }, view.kind === "history")}
+          {nav("モデル", { kind: "models" }, view.kind === "models" || view.kind === "model")}
+          {labProfiles.length > 0 && <div className="nav-label">専用ページ</div>}
+          {labProfiles.length > 0 && (
+            <div className="nav-list" ref={labList}>
+              {labProfiles.map((p) => (
+                <div key={p.id} className="nav-sub">
+                  {nav(p.name, { kind: "lab", id: p.id }, view.kind === "lab" && view.id === p.id)}
+                </div>
+              ))}
+            </div>
+          )}
+          {compare.busy && (
+            <div className="side-run">
+              <span className="running small-text">生成中</span>
+              <span className="muted small-text side-status" title={compare.status}>
+                {compare.status}
+              </span>
+            </div>
+          )}
+          <div className="spacer" />
+          {nav("設定", { kind: "settings" }, view.kind === "settings")}
+          {version && <div className="version">v{version}</div>}
+        </div>
         <SideResizer
           width={sideWidth}
           onChange={setDragWidth}

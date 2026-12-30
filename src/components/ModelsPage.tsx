@@ -65,6 +65,27 @@ export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) 
         比較に使う画像生成のモデルを登録します。モデルごとにファイル・ステップ数・プロンプトの書き方などを設定できます。同じモデルを設定違いで複数登録して比べることもできます。
       </p>
 
+      {/* モデルが増えてもスクロールせずに登録できるよう、一覧より上に置く */}
+      <section className="card">
+        <h3>モデルを登録する</h3>
+        <label className="field">
+          <span>種類</span>
+          <select value={engine} onChange={(e) => setEngine(e.target.value as EngineKind)}>
+            {Object.values(ENGINES).map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.label}
+              </option>
+            ))}
+          </select>
+          <small className="muted">{engineOf(engine).note}</small>
+        </label>
+        <div className="row" style={{ marginBottom: 0 }}>
+          <button className="primary" onClick={add}>
+            登録して設定を開く
+          </button>
+        </div>
+      </section>
+
       <section className="card">
         {profiles.length === 0 && <p className="muted">まだ登録されていません。</p>}
         <ul className="model-list">
@@ -114,26 +135,6 @@ export function ModelsPage(props: { settings: Settings; onChange: (s: Settings) 
         </ul>
         {profiles.length > 0 && <LicenseLegend />}
         {offline && <p className="muted small-text">ComfyUI に接続できないため、ファイルが「自動」のモデルのアイコンは出していません。</p>}
-      </section>
-
-      <section className="card">
-        <h3>モデルを登録する</h3>
-        <label className="field">
-          <span>種類</span>
-          <select value={engine} onChange={(e) => setEngine(e.target.value as EngineKind)}>
-            {Object.values(ENGINES).map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.label}
-              </option>
-            ))}
-          </select>
-          <small className="muted">{engineOf(engine).note}</small>
-        </label>
-        <div className="row" style={{ marginBottom: 0 }}>
-          <button className="primary" onClick={add}>
-            登録して設定を開く
-          </button>
-        </div>
       </section>
     </div>
   );

@@ -9,6 +9,7 @@
   --strong-text: #ffffff;
   --hover: #ebebeb;
   --input: #ffffff;
+  --scroll: #8b8b8b;
   --radius: 4px;
   font-family: "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif;
   color: var(--text);
@@ -25,6 +26,7 @@
     --strong-text: #121212;
     --hover: #262626;
     --input: #121212;
+    --scroll: #757575;
   }
 }
 * { box-sizing: border-box; }
@@ -52,8 +54,14 @@ h2 { font-size: 20px; letter-spacing: 0.02em; }
 h3 { font-size: 14px; }
 
 /* ---------------------------------------------------------------- 骨組み */
-.app { display: grid; grid-template-columns: 200px 1fr; height: 100%; }
-.side { position: relative; min-width: 0; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 20px 12px; gap: 4px; }
+/* 行の高さを画面までに抑え、長い内容は .nav-list と .content の中でスクロールする */
+.app { display: grid; grid-template-columns: 200px 1fr; grid-template-rows: minmax(0, 1fr); height: 100%; }
+.side { position: relative; min-width: 0; background: var(--panel); border-right: 1px solid var(--line); }
+/* 高さが足りないときは、まず .nav-list が縮み、それでも足りなければ全体をスクロールする。境目(.side-resizer)が切れないよう .side には付けない */
+.side-body { height: 100%; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; padding: 20px 12px; gap: 4px; }
+.side-body > * { flex-shrink: 0; }
+/* 左右のスクロールバーを同じ色にする */
+.side-body, .content { scrollbar-color: var(--scroll) transparent; }
 .brand { font-size: 22px; font-weight: 700; letter-spacing: 0.24em; padding: 0 10px 18px; }
 .nav { text-align: left; border: 1px solid transparent; background: none; padding: 8px 10px; }
 .nav:hover:not(:disabled) { background: var(--hover); border-color: transparent; }
@@ -98,6 +106,8 @@ code { font-family: Consolas, "BIZ UDGothic", monospace; background: var(--hover
 button.big { padding: 10px 22px; font-size: 15px; }
 button.small.active { background: var(--strong); color: var(--strong-text); border-color: var(--strong); }
 .side-run { background: var(--hover); border-radius: var(--radius); padding: 8px 10px; margin-top: 12px; display: grid; gap: 2px; }
+/* 長いときは4行で切る(全文はツールチップと比較の画面に出る) */
+.side-status { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
 .search { width: 260px; }
 .row.tight { gap: 6px; margin-bottom: 4px; flex-wrap: nowrap; }
 .field.inline { flex-direction: row; align-items: center; gap: 6px; margin-bottom: 0; }
@@ -189,6 +199,11 @@ details.prompt summary { cursor: pointer; color: var(--muted); font-size: 12px; 
 
 /* ---------------------------------------------------------------- 専用ページ */
 .nav-label { font-size: 11px; color: var(--muted); padding: 12px 10px 2px; letter-spacing: 0.1em; }
+/* モデルが多いときは、ここだけスクロールする(上のメニューと下の「設定」はいつも見える) */
+.nav-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; scrollbar-width: thin; }
+/* 縮んでも約3行は残す */
+.nav-list:has(> :nth-child(4)) { flex-shrink: 1; min-height: 120px; }
+.nav-list .nav:focus-visible { outline-offset: -2px; }
 .nav-sub .nav { width: 100%; padding-left: 18px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reading { margin-left: 10px; font-size: 13px; font-weight: 400; color: var(--muted); }
 .source-preview { display: block; max-width: 100%; max-height: 320px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
