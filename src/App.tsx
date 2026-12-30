@@ -33,6 +33,7 @@ export default function App() {
   /** 左のメニューの幅。ドラッグしている間だけ dragWidth を使い、離したら設定に保存する */
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const sideWidth = dragWidth ?? clampSide(settings.sideWidth);
+  const labList = useRef<HTMLDivElement>(null);
   const labProfiles = settings.profiles.filter(hasLab);
 
   useEffect(() => {
@@ -46,6 +47,11 @@ export default function App() {
       .then(setVersion)
       .catch(() => undefined);
   }, []);
+
+  // モデルの一覧などから専用ページを開いたとき、左の一覧でも選択中の項目が見えるようにする
+  useEffect(() => {
+    if (view.kind === "lab") labList.current?.querySelector(".nav.active")?.scrollIntoView({ block: "nearest" });
+  }, [view]);
 
   const changeSettings = (s: Settings) => {
     setSettings(s);
@@ -68,11 +74,15 @@ export default function App() {
         {nav("履歴", { kind: "history" }, view.kind === "history")}
         {nav("モデル", { kind: "models" }, view.kind === "models" || view.kind === "model")}
         {labProfiles.length > 0 && <div className="nav-label">専用ページ</div>}
-        {labProfiles.map((p) => (
-          <div key={p.id} className="nav-sub">
-            {nav(p.name, { kind: "lab", id: p.id }, view.kind === "lab" && view.id === p.id)}
+        {labProfiles.length > 0 && (
+          <div className="nav-list" ref={labList}>
+            {labProfiles.map((p) => (
+              <div key={p.id} className="nav-sub">
+                {nav(p.name, { kind: "lab", id: p.id }, view.kind === "lab" && view.id === p.id)}
+              </div>
+            ))}
           </div>
-        ))}
+        )}
         {compare.busy && (
           <div className="side-run">
             <span className="running small-text">生成中</span>
