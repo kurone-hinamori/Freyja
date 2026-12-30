@@ -352,19 +352,20 @@ const animaDelta: EngineDef = {
  * ASTX | K2-AniLume(Krea 2 Turbo を、アニメ寄りの画風に調整した派生形)。
  * 構成は ComfyUI の公式テンプレート(image_krea2_turbo_t2i_int8)と同じ。値はモデルページ(civitai.com/models/3098268)の推奨の
  * 8〜12ステップ・CFG 1〜1.5・Euler / Simple に合わせる。大きさは Krea 2 Turbo の公式の範囲(約1〜4MP。正方形なら一辺 1024〜2048)。
- * プロンプトは、モデルページでは文章とタグの両方が使えるが、元の Krea 2 の公式の案内が文章を勧めているので文章にする。
- * 品質タグと safe のタグは、モデルページに勧めがなく、18+ の絵には別の LoRA が要ると書かれているため、足さない
+ * プロンプトは、元の Krea 2 の公式の案内が勧める文章にする。文章だけだと写真に近い絵になりやすいので、画風の語句を前に足す。
+ * 品質タグは露出の多い絵に寄ることがあり、safe のタグは金庫(safe)が描かれることがあったため、どちらも足さない
  */
 const k2AniLume: EngineDef = {
   id: "k2_anilume",
   label: "ASTX K2-AniLume",
-  note: "Krea 2 Turbo をアニメ寄りの画風にした派生形です。8ステップで描けます(推奨は8〜12、CFG は1〜1.5)。約1〜4MPならそのまま描き、外れるときは近い大きさで描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。",
+  note: "Krea 2 Turbo をアニメ寄りの画風にした派生形です。8ステップで描けます(推奨は8〜12。CFG は1〜1.5ですが、1.5 では荒れることがあります)。約1〜4MPならそのまま描き、外れるときは近い大きさで描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。画像の商用利用には条件があります(元の Krea 2 のライセンスで、年間の総売上が100万米ドル未満であることなど)。画像を公開するときは、作者 ArtShumov のクレジット表記が必要です。",
   files: {
     unet: { prefixes: ["ASTX_K2AniLume_attributed_int8_convrot", "ASTX_K2AniLume"], need: "ASTX_K2AniLume_attributed_int8_convrot.safetensors(models/diffusion_models)" },
     clip: { prefixes: ["qwen3vl_4b_fp8_scaled."], need: "qwen3vl_4b_fp8_scaled.safetensors(models/text_encoders)" },
     vae: { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" },
   },
   negative: false,
+  defaultPrefix: "Anime illustration",
   promptStyle: "natural",
   sampling: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
   drawSize: (w, h) => {
