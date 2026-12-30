@@ -60,6 +60,8 @@ const TERMS: Record<string, Terms> = {
   // - mossImage_sft_int8_turbo(Civitai で画像の販売が不許可。混ぜた Turbo LoRA の出どころも不明)
   // - NoobAI-XL(生成物の商用が禁止。公開するときもプロンプトなどの共有を求めている)
   // - WAI-Nsfw-Illustrious(混ぜた元のモデルが書かれていない)
+  // - ASTX K2-AniLume(元の Krea 2 の Community License は、画像の商用を年間の売上が100万ドル未満のときだけ認め、
+  //   内容のフィルターなどの義務もある。条件つきなので載せない。2026-12-31 に確認)
   // - MiniMax-H3-Image(EU・英国・韓国・米国では画像の利用や表示も不可)
 };
 

@@ -348,6 +348,42 @@ const animaDelta: EngineDef = {
   },
 };
 
+/**
+ * ASTX | K2-AniLume(Krea 2 Turbo を、アニメ寄りの画風に調整した派生形)。
+ * 構成は ComfyUI の公式テンプレート(image_krea2_turbo_t2i_int8)と同じ。値はモデルページ(civitai.com/models/3098268)の推奨の
+ * 8〜12ステップ・CFG 1〜1.5・Euler / Simple に合わせる。大きさは Krea 2 Turbo の公式の範囲(1K〜2K)
+ */
+const k2AniLume: EngineDef = {
+  id: "k2_anilume",
+  label: "ASTX K2-AniLume",
+  note: "Krea 2 Turbo をアニメ寄りの画風にした派生形です。8ステップで描けます(推奨は8〜12、CFG は1〜1.5)。約1〜4MPならそのまま描き、外れるときは近い大きさで描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。",
+  files: {
+    unet: { prefixes: ["ASTX_K2AniLume"], need: "ASTX_K2AniLume_attributed_int8_convrot.safetensors(models/diffusion_models)" },
+    clip: { prefixes: ["qwen3vl_4b_fp8", "qwen3vl_4b"], need: "qwen3vl_4b_fp8_scaled.safetensors(models/text_encoders)" },
+    vae: { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" },
+  },
+  negative: false,
+  promptStyle: "hybrid",
+  sampling: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
+  drawSize: (w, h) => {
+    const mp = (w * h) / 1_048_576;
+    return mp < 0.85 ? toMegapixels(w, h, 1, 16) : mp > 4 ? toMegapixels(w, h, 4, 16) : [round(w, 16), round(h, 16)];
+  },
+  build: (g, f, r, [w, h], sp) => {
+    Object.assign(g, {
+      unet: { class_type: "UNETLoader", inputs: { unet_name: f.unet, weight_dtype: "default" } },
+      clip: { class_type: "CLIPLoader", inputs: { clip_name: f.clip, type: "krea2", device: "default" } },
+      vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
+      positive: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.prompt } },
+      negative: { class_type: "ConditioningZeroOut", inputs: { conditioning: ["positive", 0] } },
+      latent: { class_type: "EmptyLatentImage", inputs: { width: w, height: h, batch_size: 1 } },
+      sampler: ksampler(["unet", 0], r.seed, sp, ["latent", 0]),
+      decode: { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: ["vae", 0] } },
+    } satisfies Graph);
+    return ["decode", 0];
+  },
+};
+
 /** チェックポイント1つで動くモデル(SD1.5・SDXL・Illustrious・Pony など) */
 const checkpoint: EngineDef = {
   id: "checkpoint",
@@ -391,7 +427,7 @@ const custom: EngineDef = {
   },
 };
 
-export const ENGINES: Record<EngineKind, EngineDef> = { moss, moss_anime: mossAnime, minimax_h3: minimaxH3, anima, anima38, anima_delta: animaDelta, checkpoint, custom };
+export const ENGINES: Record<EngineKind, EngineDef> = { moss, moss_anime: mossAnime, minimax_h3: minimaxH3, anima, anima38, anima_delta: animaDelta, k2_anilume: k2AniLume, checkpoint, custom };
 
 export const engineOf = (id: EngineKind | undefined): EngineDef => ENGINES[id ?? "moss"] ?? moss;
 
