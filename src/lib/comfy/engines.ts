@@ -358,9 +358,9 @@ const animaDelta: EngineDef = {
 const k2AniLume: EngineDef = {
   id: "k2_anilume",
   label: "ASTX K2-AniLume",
-  note: "Krea 2 Turbo をアニメ寄りの画風にした派生形です。8ステップで描けます(推奨は8〜12。CFG は1〜1.5ですが、1.5 では荒れることがあります)。約1〜4MPならそのまま描き、外れるときは近い大きさで描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。画像の商用利用には条件があります(元の Krea 2 のライセンスで、年間の総売上が100万米ドル未満であることなど)。画像を公開するときは、作者 ArtShumov のクレジット表記が必要です。",
+  note: "Krea 2 Turbo をアニメ寄りの画風にした派生形です。8ステップで描けます(推奨は8〜12、CFG は1〜1.5。1.5 では荒れることがあります)。約1〜4MPの範囲で描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。既定で前に「Anime illustration」を足します(不要なら「前に足す語句」から外せます)。画像の商用利用は、関連会社を含む直近12か月の総売上が100万米ドル未満の場合に限られます(元の Krea 2 のライセンス)。作者 ArtShumov の Civitai の設定では、画像の公開にクレジット表記が要ります(書き方と、公開せずに販売する場合の扱いは不明)。",
   files: {
-    unet: { prefixes: ["ASTX_K2AniLume_attributed_int8_convrot", "ASTX_K2AniLume"], need: "ASTX_K2AniLume_attributed_int8_convrot.safetensors(models/diffusion_models)" },
+    unet: { prefixes: ["ASTX_K2AniLume_attributed_int8_convrot."], need: "ASTX_K2AniLume_attributed_int8_convrot.safetensors(models/diffusion_models)" },
     clip: { prefixes: ["qwen3vl_4b_fp8_scaled."], need: "qwen3vl_4b_fp8_scaled.safetensors(models/text_encoders)" },
     vae: { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" },
   },

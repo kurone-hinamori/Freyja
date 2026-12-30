@@ -21,6 +21,7 @@ import {
   validSteps,
 } from "../lib/comfy";
 import { fitsTurbo, isTurbo, TURBO_NEED, TURBO_PREFIX, turboSampling } from "../lib/anima";
+import { switchEngine } from "../lib/storage";
 import { useAutoRetry } from "../lib/useAutoRetry";
 import { LABS } from "./labs";
 
@@ -76,11 +77,7 @@ export function ProfileEditor(props: { settings: Settings; id: string; onChange:
     for (const k of Object.keys(next) as (keyof SamplingParams)[]) if (next[k] === undefined || next[k] === "") delete next[k];
     update({ sampling: next });
   };
-  const changeEngine = (engine: EngineKind) => {
-    const d = engineOf(engine);
-    // 種類が変わると、ファイル・LoRA・ステップ数の意味が変わるので空に戻す
-    update({ engine, files: {}, loras: [], sampling: {}, promptStyle: d.promptStyle, megapixels: engine === "checkpoint" ? (p.megapixels ?? 1) : p.megapixels, workflow: p.workflow ?? "" });
-  };
+  const changeEngine = (engine: EngineKind) => update(switchEngine(p, engine));
 
   let ready: { ok: boolean; text: string } | null = null;
   if (def.id === "custom") {
