@@ -11,7 +11,7 @@ import { activeLoras, autoFile, engineOf, fileKindsOf, type FileLists } from "./
 /** kindle = 画像を入れた本を売る(商用)、pixiv = 無料で公開する */
 export type Usage = "kindle" | "pixiv";
 
-/** 条件を確かめた日 */
+/** TERMS に載せたものの条件を確かめた日(アイコンの説明に出す)。載せていないものを別の日に確かめたときは、その項目に日付を書く */
 export const LICENSE_CHECKED = "2026-12-27";
 
 interface Terms {
@@ -61,7 +61,7 @@ const TERMS: Record<string, Terms> = {
   // - NoobAI-XL(生成物の商用が禁止。公開するときもプロンプトなどの共有を求めている)
   // - WAI-Nsfw-Illustrious(混ぜた元のモデルが書かれていない)
   // - ASTX K2-AniLume(元の Krea 2 の Community License は、画像の商用を年間の売上が100万ドル未満のときだけ認め、
-  //   内容のフィルターなどの義務もある。条件つきなので載せない。2026-12-31 に確認)
+  //   内容のフィルターなどの義務もある。条件つきなので載せない。この項目を確かめた日は 2026-12-31)
   // - MiniMax-H3-Image(EU・英国・韓国・米国では画像の利用や表示も不可)
 };
 
