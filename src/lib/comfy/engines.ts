@@ -71,8 +71,11 @@ export interface EngineDef {
   defaultName?: string;
   /** 設定の画面に出す説明 */
   note: string;
-  /** 必要なファイルと、自動で選ぶときの名前の先頭(なければ自分で選ぶ)、見つからないときに示すファイル */
-  files: Partial<Record<FileKind, { prefixes: string[]; need: string; optional?: boolean }>>;
+  /**
+   * 必要なファイルと、自動で選ぶときの名前の先頭(なければ自分で選ぶ)、見つからないときに示すファイル。
+   * other は、設定が合わず絵が崩れるため、別の種類で使うファイル
+   */
+  files: Partial<Record<FileKind, { prefixes: string[]; need: string; optional?: boolean; other?: { prefix: string; label: string } }>>;
   /** ComfyUI 本体にない、必要なノードと、その入手先 */
   nodes?: { names: string[]; need: string };
   /** 否定のプロンプトが効くか */
@@ -348,6 +351,31 @@ const animaDelta: EngineDef = {
   },
 };
 
+/** Krea 2 Turbo の大きさ。公式の範囲(約1〜4MP。正方形なら一辺 1024〜2048)に収める */
+const krea2Size: EngineDef["drawSize"] = (w, h) => {
+  const mp = (w * h) / 1_048_576;
+  return mp < 0.85 ? toMegapixels(w, h, 1, 16) : mp > 4 ? toMegapixels(w, h, 4, 16) : [round(w, 16), round(h, 16)];
+};
+
+/** Krea 2 と派生形の構成。ComfyUI の公式テンプレート(image_krea2_turbo_t2i_int8)と同じ */
+const krea2Build: EngineDef["build"] = (g, f, r, [w, h], sp) => {
+  Object.assign(g, {
+    unet: { class_type: "UNETLoader", inputs: { unet_name: f.unet, weight_dtype: "default" } },
+    clip: { class_type: "CLIPLoader", inputs: { clip_name: f.clip, type: "krea2", device: "default" } },
+    vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
+    positive: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.prompt } },
+    negative: { class_type: "ConditioningZeroOut", inputs: { conditioning: ["positive", 0] } },
+    latent: { class_type: "EmptyLatentImage", inputs: { width: w, height: h, batch_size: 1 } },
+    sampler: ksampler(["unet", 0], r.seed, sp, ["latent", 0]),
+    decode: { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: ["vae", 0] } },
+  } satisfies Graph);
+  return ["decode", 0];
+};
+
+const KREA2_CLIP = { prefixes: ["qwen3vl_4b_fp8_scaled."], need: "qwen3vl_4b_fp8_scaled.safetensors(models/text_encoders)" };
+const KREA2_VAE = { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" };
+const KREA2_LICENSE = "画像の商用利用は、関連会社を含む直近12か月の総売上が100万米ドル未満の場合に限られます(Krea 2 のライセンス)。";
+
 /**
  * ASTX | K2-AniLume(Krea 2 Turbo を、アニメ寄りの画風に調整した派生形)。
  * 構成は ComfyUI の公式テンプレート(image_krea2_turbo_t2i_int8)と同じ。値はモデルページ(civitai.com/models/3098268)の推奨の
@@ -361,29 +389,63 @@ const k2AniLume: EngineDef = {
   note: "Krea 2 Turbo をアニメ寄りの画風にした派生形です。8ステップで描けます(推奨は8〜12、CFG は1〜1.5。1.5 では荒れることがあります)。約1〜4MPの範囲で描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。既定で前に「Anime illustration」を足します(不要なら「前に足す語句」から外せます)。画像の商用利用は、関連会社を含む直近12か月の総売上が100万米ドル未満の場合に限られます(元の Krea 2 のライセンス)。作者 ArtShumov の Civitai の設定では、画像の公開にクレジット表記が要ります(書き方と、公開せずに販売する場合の扱いは不明)。",
   files: {
     unet: { prefixes: ["ASTX_K2AniLume_attributed_int8_convrot."], need: "ASTX_K2AniLume_attributed_int8_convrot.safetensors(models/diffusion_models)" },
-    clip: { prefixes: ["qwen3vl_4b_fp8_scaled."], need: "qwen3vl_4b_fp8_scaled.safetensors(models/text_encoders)" },
-    vae: { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" },
+    clip: KREA2_CLIP,
+    vae: KREA2_VAE,
   },
   negative: false,
   defaultPrefix: "Anime illustration",
   promptStyle: "natural",
   sampling: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
-  drawSize: (w, h) => {
-    const mp = (w * h) / 1_048_576;
-    return mp < 0.85 ? toMegapixels(w, h, 1, 16) : mp > 4 ? toMegapixels(w, h, 4, 16) : [round(w, 16), round(h, 16)];
+  drawSize: krea2Size,
+  build: krea2Build,
+};
+
+/**
+ * Krea 2 Turbo(K2-AniLume の元の公式モデル)。値は公式テンプレートと同じ。
+ * 自動で選ぶのは、K2-AniLume と同じ形式の INT8 だけ。NVFP4 などは設定で選ぶ
+ */
+const krea2Turbo: EngineDef = {
+  id: "krea2_turbo",
+  label: "Krea 2 Turbo",
+  note: `ASTX K2-AniLume の元になった公式のモデルです。8ステップで描けます。約1〜4MPの範囲で描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。「自動」では INT8 版を使います。NVFP4 版(krea2_turbo_nvfp4、RTX 50 シリーズ向け)は、拡散モデルで選んでください。${KREA2_LICENSE}`,
+  files: {
+    unet: { prefixes: ["krea2_turbo_int8_convrot."], need: "krea2_turbo_int8_convrot.safetensors(models/diffusion_models)", other: { prefix: "krea2_raw_", label: "Krea 2 RAW" } },
+    clip: KREA2_CLIP,
+    vae: KREA2_VAE,
   },
-  build: (g, f, r, [w, h], sp) => {
-    Object.assign(g, {
-      unet: { class_type: "UNETLoader", inputs: { unet_name: f.unet, weight_dtype: "default" } },
-      clip: { class_type: "CLIPLoader", inputs: { clip_name: f.clip, type: "krea2", device: "default" } },
-      vae: { class_type: "VAELoader", inputs: { vae_name: f.vae } },
-      positive: { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.prompt } },
-      negative: { class_type: "ConditioningZeroOut", inputs: { conditioning: ["positive", 0] } },
-      latent: { class_type: "EmptyLatentImage", inputs: { width: w, height: h, batch_size: 1 } },
-      sampler: ksampler(["unet", 0], r.seed, sp, ["latent", 0]),
-      decode: { class_type: "VAEDecode", inputs: { samples: ["sampler", 0], vae: ["vae", 0] } },
-    } satisfies Graph);
-    return ["decode", 0];
+  negative: false,
+  promptStyle: "natural",
+  sampling: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
+  drawSize: krea2Size,
+  build: krea2Build,
+};
+
+/**
+ * Krea 2 RAW(ステップ数を短縮していない、元のモデル)。値は ComfyUI の公式の説明(docs.comfy.org の Krea 2)の 52ステップ・CFG 3.5、
+ * 一辺 1024 まで。CFG が1を超えるので否定のプロンプトが効く(Krea のコードと同じく、既定は空)。
+ * Krea のコードも CFG 3.5 だが式が違い、ComfyUI の 4.5 に当たる。ここでは ComfyUI の説明の値に合わせる
+ */
+const krea2Raw: EngineDef = {
+  id: "krea2_raw",
+  label: "Krea 2 RAW",
+  note: `Krea 2 Turbo の元になった、短縮していない公式のモデルです。追加学習用で、Krea は描画には Turbo を勧めています。52ステップ・CFG 3.5 のため、Turbo よりかなり時間がかかります。長い辺を 1024 にして描き、仕上がりの大きさにします。ネガティブプロンプトが効きます(既定は空)。${KREA2_LICENSE}`,
+  files: {
+    unet: { prefixes: ["krea2_raw_int8_convrot."], need: "krea2_raw_int8_convrot.safetensors(models/diffusion_models)", other: { prefix: "krea2_turbo_", label: "Krea 2 Turbo" } },
+    clip: KREA2_CLIP,
+    vae: KREA2_VAE,
+  },
+  negative: true,
+  defaultNegative: "",
+  promptStyle: "natural",
+  sampling: { steps: 52, cfg: 3.5, sampler: "euler", scheduler: "simple" },
+  drawSize: (w, h) => {
+    const k = 1024 / Math.max(w, h);
+    return [round(w * k, 16), round(h * k, 16)];
+  },
+  build: (g, f, r, size, sp) => {
+    const image = krea2Build(g, f, r, size, sp);
+    g.negative = { class_type: "CLIPTextEncode", inputs: { clip: ["clip", 0], text: r.negative } };
+    return image;
   },
 };
 
@@ -430,14 +492,14 @@ const custom: EngineDef = {
   },
 };
 
-export const ENGINES: Record<EngineKind, EngineDef> = { moss, moss_anime: mossAnime, minimax_h3: minimaxH3, anima, anima38, anima_delta: animaDelta, k2_anilume: k2AniLume, checkpoint, custom };
+export const ENGINES: Record<EngineKind, EngineDef> = { moss, moss_anime: mossAnime, minimax_h3: minimaxH3, anima, anima38, anima_delta: animaDelta, k2_anilume: k2AniLume, krea2_turbo: krea2Turbo, krea2_raw: krea2Raw, checkpoint, custom };
 
 export const engineOf = (id: EngineKind | undefined): EngineDef => ENGINES[id ?? "moss"] ?? moss;
 
 /** モデルの否定のプロンプト(空なら種類の既定)。効かないモデルでは空 */
 export const negativeOf = (p: Pick<ModelProfile, "engine" | "negative">): string => {
   const def = engineOf(p.engine);
-  return def.negative ? p.negative.trim() || def.defaultNegative || DEFAULT_NEGATIVE : "";
+  return def.negative ? p.negative.trim() || (def.defaultNegative ?? DEFAULT_NEGATIVE) : "";
 };
 
 export const fileKindsOf = (def: EngineDef) => Object.keys(def.files) as FileKind[];

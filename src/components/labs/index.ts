@@ -19,6 +19,7 @@ export const LABS: Partial<Record<EngineKind, { page: ComponentType<LabProps>; f
   anima38: { page: AnimaLab, features: "画家タグの比較" },
   anima_delta: { page: AnimaLab, features: "画家タグの比較" },
   k2_anilume: { page: K2Lab, features: "公式のエンハンサー・参照画像" },
+  krea2_turbo: { page: K2Lab, features: "公式のエンハンサー・参照画像" },
   checkpoint: { page: SdxlLab, features: "高解像度の仕上げ・絵師とキャラクターのタグ・品質タグの比較" },
 };
 

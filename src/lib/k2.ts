@@ -1,9 +1,9 @@
 import type { ModelProfile } from "../types";
-import { applyLoras, ENGINES, type ResolvedFiles, type Sampling } from "./comfy/engines";
+import { applyLoras, engineOf, type ResolvedFiles, type Sampling } from "./comfy/engines";
 import type { Graph, Link } from "./comfy/graph";
 import { withAffixes } from "./prompts";
 
-// ASTX K2-AniLume(Krea 2 Turbo の派生形)の専用ページの機能:公式のプロンプト拡張(エンハンサー)と、参照画像。
+// Krea 2 Turbo と、その派生形の ASTX K2-AniLume の専用ページの機能:公式のプロンプト拡張(エンハンサー)と、参照画像。
 
 /** Krea 2 の公式テンプレートと、その中のエンハンサーの指示の先頭の文 */
 export const K2_TEMPLATE = "image_krea2_turbo_t2i_int8";
@@ -25,7 +25,7 @@ export function enhancerPrompt(system: string, text: string, nsfw: boolean): str
 export const enhancerText = (text: string, p: Pick<ModelProfile, "prefix">) => withK2Affixes(text, { prefix: p.prefix, suffix: "" });
 
 /** 実際に描く大きさ(約1〜4MP) */
-export const k2DrawSize = (r: Pick<K2Request, "profile" | "width" | "height">) => ENGINES.k2_anilume.drawSize(r.width, r.height, r.profile);
+export const k2DrawSize = (r: Pick<K2Request, "profile" | "width" | "height">) => engineOf(r.profile.engine).drawSize(r.width, r.height, r.profile);
 
 let slot = Math.random() < 0.5 ? 0 : 1;
 /**
@@ -99,7 +99,7 @@ export interface K2Request {
  * VAE に通した参照画像も渡すが、専用の LoRA なしでそうすると格子状に崩れたため、文と一緒に見せるだけにする
  */
 export function k2Graph(r: K2Request, variants: K2Variant[]): Graph {
-  const def = ENGINES.k2_anilume;
+  const def = engineOf(r.profile.engine);
   const [w, h] = k2DrawSize(r);
   const g: Graph = {};
   for (const v of variants) {

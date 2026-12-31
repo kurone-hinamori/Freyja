@@ -165,6 +165,7 @@ export function resolveFiles(p: ModelProfile, lists: FileLists): ResolvedFiles {
   for (const k of fileKindsOf(def)) {
     const spec = def.files[k]!;
     const own = p.files[k];
+    if (own && spec.other && own.startsWith(spec.other.prefix)) throw new Error(`「${p.name}」の ${own} は、ステップ数などの設定が違うため、種類「${spec.other.label}」で使ってください`);
     const found = own ? lists[k].find((m) => m === own) : autoFile(p, k, lists[k]);
     if (found) out[k] = found;
     else if (own) missing.push(`${own}(設定で選んだファイル)`);
