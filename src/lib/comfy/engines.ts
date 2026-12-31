@@ -407,7 +407,7 @@ const k2AniLume: EngineDef = {
 const krea2Turbo: EngineDef = {
   id: "krea2_turbo",
   label: "Krea 2 Turbo",
-  note: `ASTX K2-AniLume の元になった公式のモデルです。8ステップで描けます。約1〜4MPの範囲で描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。「自動」では INT8 版を使います。NVFP4 版(krea2_turbo_nvfp4、RTX 50 シリーズ向け)は、拡散モデルで選んでください。${KREA2_LICENSE}`,
+  note: `ASTX K2-AniLume の元になった公式のモデルです。8ステップで描けます。約1〜4MPの範囲で描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。「自動」では INT8 版を使います。NVFP4 版(krea2_turbo_nvfp4、RTX 50 シリーズ向け)は、拡散モデルで選んでください。GPU のメモリは少なく済みますが、RTX 5080 で試した範囲では INT8 版のほうが速く描けました。${KREA2_LICENSE}`,
   files: {
     unet: { prefixes: ["krea2_turbo_int8_convrot."], need: "krea2_turbo_int8_convrot.safetensors(models/diffusion_models)", other: { prefix: "krea2_raw_", label: "Krea 2 RAW" } },
     clip: KREA2_CLIP,
@@ -428,7 +428,7 @@ const krea2Turbo: EngineDef = {
 const krea2Raw: EngineDef = {
   id: "krea2_raw",
   label: "Krea 2 RAW",
-  note: `Krea 2 Turbo の元になった、短縮していない公式のモデルです。追加学習用で、Krea は描画には Turbo を勧めています。52ステップ・CFG 3.5 のため、Turbo よりかなり時間がかかります。長い辺を 1024 にして描き、仕上がりの大きさにします。ネガティブプロンプトが効きます(既定は空)。${KREA2_LICENSE}`,
+  note: `Krea 2 Turbo の元になった、短縮していない公式のモデルです。追加学習用で、Krea は描画には Turbo を勧めています。52ステップ・CFG 3.5 のため、Turbo の約7倍の時間がかかります(RTX 5080 で 832×1248 を1枚 約34秒)。長い辺を 1024 にして描き、仕上がりの大きさにします。ネガティブプロンプトが効きます(既定は空)。${KREA2_LICENSE}`,
   files: {
     unet: { prefixes: ["krea2_raw_int8_convrot."], need: "krea2_raw_int8_convrot.safetensors(models/diffusion_models)", other: { prefix: "krea2_turbo_", label: "Krea 2 Turbo" } },
     clip: KREA2_CLIP,
