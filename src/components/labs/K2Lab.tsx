@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { runGraph, templateText, uploadImage } from "../../lib/comfy";
-import { enhancerPrompt, K2_SYSTEM_START, K2_TEMPLATE, k2EnhanceGraph, k2Graph, type K2Variant, withK2Affixes } from "../../lib/k2";
+import { enhancerPrompt, enhancerText, K2_SYSTEM_START, K2_TEMPLATE, k2DrawSize, k2EnhanceGraph, k2Graph, type K2Variant, referenceName, withK2Affixes } from "../../lib/k2";
 import { secondsText } from "../../lib/shots";
 import { useLabJob } from "../../lib/useLabJob";
 import type { LabProps } from "./index";
@@ -28,6 +28,8 @@ export function K2Lab(props: LabProps) {
   const [source, setSource] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [over, setOver] = useState(false);
   const [compare, setCompare] = useState<Compare>("noEnh");
+  /** 描いている途中・描けなかったときに見せる、エンハンサーが書き直した文(描き終わったら result の側に出す) */
+  const [draft, setDraft] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -50,6 +52,7 @@ export function K2Lab(props: LabProps) {
     job.run(input.nsfw, async (c) => {
       const seed = nextSeed(input);
       setInput((i) => ({ ...i, seed }));
+      setDraft("");
       const plain = withK2Affixes(text, profile);
 
       let enhanced = "";
@@ -58,17 +61,19 @@ export function K2Lab(props: LabProps) {
         const system = await templateText(settings, K2_TEMPLATE, K2_SYSTEM_START);
         await c.beforeImage();
         c.status("エンハンサーで文を詳しくしています");
-        const out = await runGraph(settings, k2EnhanceGraph(c.files, enhancerPrompt(system, plain, input.nsfw), seed), c.signal, c.progress);
+        const out = await runGraph(settings, k2EnhanceGraph(c.files, enhancerPrompt(system, enhancerText(text, profile), input.nsfw), seed), c.signal, c.progress);
         const made = out.texts.enhancedText?.trim() ?? "";
         if (!made) throw new Error("エンハンサーから文を受け取れませんでした");
         enhanced = withK2Affixes(made, profile);
+        setDraft(enhanced);
       }
 
       let reference: string | undefined;
       if (withRef && source) {
+        // 中断した後に送らない(エンハンサーの答えを受け取る間に中断されることがある)
+        if (c.signal.aborted) throw new DOMException("中断しました", "AbortError");
         c.status("参照画像を ComfyUI に送っています");
-        const ext = /\.(png|jpe?g|webp)$/i.exec(source.name)?.[0] ?? ".png";
-        reference = await uploadImage(settings, `k2_reference${ext}`, source.bytes);
+        reference = await uploadImage(settings, referenceName(source.name), source.bytes);
       }
 
       const variant = (id: string, enh: boolean, ref: boolean) => ({
@@ -83,13 +88,18 @@ export function K2Lab(props: LabProps) {
       if (compareNow === "plain") variants.push(variant("cmp", false, false));
 
       await c.beforeImage();
-      const g = k2Graph({ profile, files: c.files, sp: c.sp, seed, width: input.width, height: input.height, batch: input.batch, reference }, variants);
+      const request = { profile, files: c.files, sp: c.sp, seed, width: input.width, height: input.height, batch: input.batch, reference };
+      const g = k2Graph(request, variants);
       const out = await runGraph(settings, g, c.signal, c.progress);
       if (variants.some((v) => !out.batches[`${v.id}Image`]?.length)) throw new Error("ComfyUI から画像を受け取れませんでした");
       const time = out.seconds === undefined ? "" : ` · ${secondsText(out.seconds)}`;
+      const [dw, dh] = k2DrawSize(request);
+      const size = `${input.width}×${input.height}`;
+      const drawn = dw !== input.width || dh !== input.height ? `${dw}×${dh} で描いて ${size} に` : size;
+      setDraft("");
       setResult({
         images: batchImages(variants.map((v) => ({ label: v.label, images: out.batches[`${v.id}Image`] }))),
-        caption: `seed ${seed} · ${input.width}×${input.height} · ${c.sp.steps}ステップ · CFG ${c.sp.cfg}${time}`,
+        caption: `seed ${seed} · NSFW ${input.nsfw ? "ON" : "OFF"} · ${drawn} · ${c.sp.steps}ステップ · CFG ${c.sp.cfg}${time}`,
         groups: variants.length,
         prompts: variants.map((v) => ({ label: v.label, text: v.prompt })),
       });
@@ -136,10 +146,10 @@ export function K2Lab(props: LabProps) {
           </label>
           {withRef && (
             <div
-              className={`edit-source lab-sub${over ? " over" : ""}`}
+              className={`edit-source lab-sub${over && !busy ? " over" : ""}`}
               onDragOver={(e) => {
                 e.preventDefault();
-                setOver(true);
+                setOver(!busy);
               }}
               onDragLeave={() => setOver(false)}
               onDrop={(e) => {
@@ -172,7 +182,7 @@ export function K2Lab(props: LabProps) {
           <p className="muted small-text">このモデルは否定のプロンプトが効かないため、エンハンサーを使わないときは、NSFW の OFF は働きません(書いた文のまま描きます)。</p>
         )}
         {!input.nsfw && useEnh && (compareNow === "noEnh" || compareNow === "plain") && (
-          <p className="muted small-text">NSFW の OFF は、エンハンサーが書き直す文にだけ働きます。比べる「エンハンサーなし」の絵は、書いた文のまま描きます。</p>
+          <p className="muted small-text">NSFW の OFF は、エンハンサーが書き直す文にだけ働きます。比べる「{compareNow === "plain" ? "書いた文のまま(どちらもなし)" : "エンハンサーなし"}」の絵は、書いた文のまま描きます。</p>
         )}
 
         <div className="row" style={{ marginBottom: 0 }}>
@@ -201,10 +211,16 @@ export function K2Lab(props: LabProps) {
               </option>
             </select>
           </label>
-          <span className="muted small-text">比べる組は、同じ seed で並べて描きます。</span>
+          <span className="muted small-text">{compareNow === "none" ? `合計${input.batch}枚` : `2通り × ${input.batch}枚 = 合計${input.batch * 2}枚。比べる組は、同じ seed で並べて描きます。`}</span>
         </div>
         {busy && job.status && <p className="running" style={{ marginBottom: 0 }}>{job.status}</p>}
         {job.error && <p className="error" style={{ marginBottom: 0 }}>{job.error}</p>}
+        {draft && (
+          <details className="prompt" style={{ marginBottom: 0 }}>
+            <summary>エンハンサーが書き直した文</summary>
+            <pre className="box">{draft}</pre>
+          </details>
+        )}
       </section>
 
       {result && (

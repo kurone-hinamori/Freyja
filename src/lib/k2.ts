@@ -21,6 +21,23 @@ export function enhancerPrompt(system: string, text: string, nsfw: boolean): str
   return at < 0 ? `${system}\n${SAFE_RULE}\n\n${text}` : `${system.slice(0, at)}${SAFE_RULE}\n\n${system.slice(at)}${text}`;
 }
 
+/** エンハンサーに書き直させる文。前の語句(画風)は書き直しに生かすため付け、後ろの語句は二重に付かないよう、最終の文にだけ付ける */
+export const enhancerText = (text: string, p: Pick<ModelProfile, "prefix">) => withK2Affixes(text, { prefix: p.prefix, suffix: "" });
+
+/** 実際に描く大きさ(約1〜4MP) */
+export const k2DrawSize = (r: Pick<K2Request, "profile" | "width" | "height">) => ENGINES.k2_anilume.drawSize(r.width, r.height, r.profile);
+
+let slot = Math.random() < 0.5 ? 0 : 1;
+/**
+ * 参照画像を ComfyUI に送るときの名前。サーバーにファイルが増え続けないよう、決まった名前(2通り × 拡張子3種類)を使い回す。
+ * 中断した直後の生成が、前の処理の読んでいる画像を上書きしないよう、2つの名前を交互に使う
+ */
+export function referenceName(fileName: string): string {
+  const ext = (/\.(png|jpe?g|webp)$/i.exec(fileName)?.[1] ?? "png").toLowerCase().replace("jpeg", "jpg");
+  slot = 1 - slot;
+  return `k2_reference_${slot + 1}.${ext}`;
+}
+
 /** 書き直した文に、モデルの設定の前後の語句を足す。前の語句で始まっていれば、重ねない */
 export function withK2Affixes(text: string, p: Pick<ModelProfile, "prefix" | "suffix">): string {
   const prefix = p.prefix.trim();
@@ -83,7 +100,7 @@ export interface K2Request {
  */
 export function k2Graph(r: K2Request, variants: K2Variant[]): Graph {
   const def = ENGINES.k2_anilume;
-  const [w, h] = def.drawSize(r.width, r.height, r.profile);
+  const [w, h] = k2DrawSize(r);
   const g: Graph = {};
   for (const v of variants) {
     // 1組ずつ比較の画面と同じ形で作り、モデルの読み込みと空の画像は共通にする
