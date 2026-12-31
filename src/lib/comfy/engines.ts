@@ -73,9 +73,9 @@ export interface EngineDef {
   note: string;
   /**
    * 必要なファイルと、自動で選ぶときの名前の先頭(なければ自分で選ぶ)、見つからないときに示すファイル。
-   * other は、設定が合わず絵が崩れるため、別の種類で使うファイル
+   * other は、設定が合わず絵が崩れるため、別の種類で使うファイル(names は、フォルダーを除いて小文字にした名前と比べる)
    */
-  files: Partial<Record<FileKind, { prefixes: string[]; need: string; optional?: boolean; other?: { prefix: string; label: string } }>>;
+  files: Partial<Record<FileKind, { prefixes: string[]; need: string; optional?: boolean; other?: { names: RegExp; label: string } }>>;
   /** ComfyUI 本体にない、必要なノードと、その入手先 */
   nodes?: { names: string[]; need: string };
   /** 否定のプロンプトが効くか */
@@ -374,6 +374,11 @@ const krea2Build: EngineDef["build"] = (g, f, r, [w, h], sp) => {
 
 const KREA2_CLIP = { prefixes: ["qwen3vl_4b_fp8_scaled."], need: "qwen3vl_4b_fp8_scaled.safetensors(models/text_encoders)" };
 const KREA2_VAE = { prefixes: ["qwen_image_vae"], need: "qwen_image_vae.safetensors(models/vae)" };
+/**
+ * 公式(Comfy-Org/Krea-2)のファイル名。形式だけが違うものはすべて含める。
+ * 派生モデルは、名前に raw や turbo があっても合う設定が分からないので、含めない
+ */
+const krea2Official = (variant: "raw" | "turbo") => new RegExp(`^krea2_${variant}_(bf16|fp16|fp8|fp8_scaled|int8|int8_convrot|mxfp8|nvfp4)\\.safetensors$`);
 const KREA2_LICENSE = "画像の商用利用は、関連会社を含む直近12か月の総売上が100万米ドル未満の場合に限られます(Krea 2 のライセンス)。";
 
 /**
@@ -409,7 +414,7 @@ const krea2Turbo: EngineDef = {
   label: "Krea 2 Turbo",
   note: `ASTX K2-AniLume の元になった公式のモデルです。8ステップで描けます。約1〜4MPの範囲で描いて仕上がりの大きさにします。ネガティブプロンプトは効きません。「自動」では INT8 版を使います。NVFP4 版(krea2_turbo_nvfp4、RTX 50 シリーズ向け)は、拡散モデルで選んでください。GPU のメモリは少なく済みますが、RTX 5080 で試した範囲では INT8 版のほうが速く描けました。${KREA2_LICENSE}`,
   files: {
-    unet: { prefixes: ["krea2_turbo_int8_convrot."], need: "krea2_turbo_int8_convrot.safetensors(models/diffusion_models)", other: { prefix: "krea2_raw_", label: "Krea 2 RAW" } },
+    unet: { prefixes: ["krea2_turbo_int8_convrot."], need: "krea2_turbo_int8_convrot.safetensors(models/diffusion_models)", other: { names: krea2Official("raw"), label: "Krea 2 RAW" } },
     clip: KREA2_CLIP,
     vae: KREA2_VAE,
   },
@@ -428,9 +433,9 @@ const krea2Turbo: EngineDef = {
 const krea2Raw: EngineDef = {
   id: "krea2_raw",
   label: "Krea 2 RAW",
-  note: `Krea 2 Turbo の元になった、短縮していない公式のモデルです。追加学習用で、Krea は描画には Turbo を勧めています。52ステップ・CFG 3.5 のため、Turbo の約7倍の時間がかかります(RTX 5080 で 832×1248 を1枚 約34秒)。長い辺を 1024 にして描き、仕上がりの大きさにします。ネガティブプロンプトが効きます(既定は空)。${KREA2_LICENSE}`,
+  note: `Krea 2 Turbo の元になった、短縮していない公式のモデルです。追加学習用で、Krea は描画には Turbo を勧めています。52ステップ・CFG 3.5 のため、Turbo よりかなり時間がかかります(RTX 5080 で、688×1024 を1枚描くのに約34秒)。長い辺を 1024 にして描き、仕上がりの大きさにします。ネガティブプロンプトが効きます(既定は空)。${KREA2_LICENSE}`,
   files: {
-    unet: { prefixes: ["krea2_raw_int8_convrot."], need: "krea2_raw_int8_convrot.safetensors(models/diffusion_models)", other: { prefix: "krea2_turbo_", label: "Krea 2 Turbo" } },
+    unet: { prefixes: ["krea2_raw_int8_convrot."], need: "krea2_raw_int8_convrot.safetensors(models/diffusion_models)", other: { names: krea2Official("turbo"), label: "Krea 2 Turbo" } },
     clip: KREA2_CLIP,
     vae: KREA2_VAE,
   },

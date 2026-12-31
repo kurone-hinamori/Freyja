@@ -157,15 +157,19 @@ export function autoFile(p: Pick<ModelProfile, "engine">, kind: FileKind, list: 
   return spec?.prefixes.map((pre) => list.find((m) => m.startsWith(pre))).find(Boolean);
 }
 
-/** モデルに必要なファイルを決める。足りないときは、足りないファイルを示すエラーにする */
+/** モデルに必要なファイルを決める。足りないものや、別の種類で使うファイルがあれば、まとめてエラーにする */
 export function resolveFiles(p: ModelProfile, lists: FileLists): ResolvedFiles {
   const def = engineOf(p.engine);
   const out: ResolvedFiles = {};
   const missing: string[] = [];
+  const problems: string[] = [];
   for (const k of fileKindsOf(def)) {
     const spec = def.files[k]!;
     const own = p.files[k];
-    if (own && spec.other && own.startsWith(spec.other.prefix)) throw new Error(`「${p.name}」の ${own} は、ステップ数などの設定が違うため、種類「${spec.other.label}」で使ってください`);
+    if (own && spec.other?.names.test(own.split(/[\\/]/).pop()!.toLowerCase())) {
+      problems.push(`「${p.name}」の ${own} は、ステップ数などの設定が違うため、種類「${spec.other.label}」で使ってください`);
+      continue;
+    }
     const found = own ? lists[k].find((m) => m === own) : autoFile(p, k, lists[k]);
     if (found) out[k] = found;
     else if (own) missing.push(`${own}(設定で選んだファイル)`);
@@ -173,7 +177,8 @@ export function resolveFiles(p: ModelProfile, lists: FileLists): ResolvedFiles {
   }
   if (def.id !== "custom") for (const l of activeLoras(p.loras)) if (!lists.lora.includes(l.name)) missing.push(`${l.name}(LoRA、models/loras)`);
   if (def.nodes?.names.some((n) => !lists.nodes.includes(n))) missing.push(`追加ノード ${def.nodes.need}`);
-  if (missing.length) throw new Error(`「${p.name}」に必要なものが見つかりません:${missing.join("、")}`);
+  if (missing.length) problems.push(`「${p.name}」に必要なものが見つかりません:${missing.join("、")}`);
+  if (problems.length) throw new Error(problems.join("。"));
   return out;
 }
 

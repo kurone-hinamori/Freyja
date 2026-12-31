@@ -31,6 +31,7 @@ export function newProfile(engine: EngineKind, name?: string): ModelProfile {
 
 /**
  * 登録したモデルの種類を替えるときの変更。種類が変わると、ファイル・LoRA・ステップ数の意味が変わるので空に戻す。
+ * 否定のプロンプトは、空なら種類ごとの既定を使うので、書いてあるのは利用者の文だけ。消さずに残し、残っていることを設定の画面に出す。
  * 前に足す語句は、前の種類の既定のままなら新しい種類の既定に替え、利用者が書き換えたもの(消したものも)は残す
  */
 export function switchEngine(p: ModelProfile, engine: EngineKind): Partial<ModelProfile> {
