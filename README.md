@@ -13,9 +13,10 @@ ComfyUI の画像生成モデルを、同じ文章・同じ seed・同じ大き�
 
 1. **設定**:ComfyUI と Ollama の接続を確かめ、プロンプトを作る Ollama のモデルを選びます。
 2. **モデル**:比べたい画像生成のモデルを登録します。モデルごとに設定の画面があり、次を決められます。
-   - 種類:MOSS-Image / MOSS Anime Turbo AIO / MiniMax-H3-Image / Anima(2B / 2.9B)/ Anima-Gem-3.8B / Anima Delta Mix 3.8B Qwen 3.5 / ASTX K2-AniLume / チェックポイント(SD1.5・SDXL など)/ カスタム(ComfyUI で書き出したワークフロー)
-   - ComfyUI のファイル(MOSS-Image・MOSS Anime Turbo AIO・MiniMax-H3-Image・Anima-Gem-2.9B・Anima-Gem-3.8B・Anima Delta Mix 3.8B・ASTX K2-AniLume は自動で選びます)。Anima-Gem-3.8B は、ComfyUI に追加ノード [comfyui-anima-3-8B](https://github.com/aivv73/comfyui-anima-3-8B) も必要です。Anima Delta Mix 3.8B は、それに加えて [ComfyUI-Anima-Delta-Q35-V3](https://huggingface.co/Ajax21422/Anima-Delta-Mix-3.8B-Qwen3.5) と [comfyui-qwen35-anima](https://github.com/GumGum10/comfyui-qwen35-anima) が必要です
+   - 種類:MOSS-Image / MOSS Anime Turbo AIO / MiniMax-H3-Image / Anima(2B / 2.9B)/ Anima-Gem-3.8B / Anima Delta Mix 3.8B Qwen 3.5 / ASTX K2-AniLume / Krea 2 Turbo / Krea 2 RAW / チェックポイント(SD1.5・SDXL など)/ カスタム(ComfyUI で書き出したワークフロー)
+   - ComfyUI のファイル(MOSS-Image・MOSS Anime Turbo AIO・MiniMax-H3-Image・Anima-Gem-2.9B・Anima-Gem-3.8B・Anima Delta Mix 3.8B・ASTX K2-AniLume・Krea 2 Turbo・Krea 2 RAW は自動で選びます)。Anima-Gem-3.8B は、ComfyUI に追加ノード [comfyui-anima-3-8B](https://github.com/aivv73/comfyui-anima-3-8B) も必要です。Anima Delta Mix 3.8B は、それに加えて [ComfyUI-Anima-Delta-Q35-V3](https://huggingface.co/Ajax21422/Anima-Delta-Mix-3.8B-Qwen3.5) と [comfyui-qwen35-anima](https://github.com/GumGum10/comfyui-qwen35-anima) が必要です
    - Anima(2B / 2.9B)は、自動では Anima-Gem-2.9B を使います。Anima Base などの派生形は、拡散モデルを選び、そのモデルの推奨のステップ数などを入れます
+   - Krea 2 Turbo は、自動では INT8 版(`krea2_turbo_int8_convrot.safetensors`)を使います。NVFP4 版(`krea2_turbo_nvfp4.safetensors`、RTX 50 シリーズ向け)は、拡散モデルで選びます(GPU のメモリは少なく済みますが、RTX 5080 で試した範囲では INT8 版のほうが速く描けました)。並べて比べるときは、一覧で複製して片方のファイルを替えます。Krea 2 RAW は推奨のステップ数・CFG・大きさが Turbo と違うため、別の種類です
    - LoRA(いくつでも重ねられ、強さも決められます)。Anima-Gem-2.9B は「Turbo の設定にする」で Turbo LoRA とステップ数などをまとめて入れられます
    - ステップ数・CFG・サンプラー・スケジューラー
    - プロンプトの書き方(英語の文章 / 英語のタグ / 英語のタグ+短い文章 / 日本語のまま)、前後に足す語句、否定のプロンプト
@@ -25,7 +26,7 @@ ComfyUI の画像生成モデルを、同じ文章・同じ seed・同じ大き�
    - Ollama が文章からプロンプトを作り、チェックしたモデルで順番に、同じ seed で作ります。
    - 1つのモデルで続けて作る枚数(1〜10、既定は3)を選べます。1枚目の時間にはモデルの読み込みが入るため、速さは「2枚目以降」の平均で比べます。時間は ComfyUI の記録から取り、順番待ちは含みません。2枚目からは seed を1ずつ増やし、結果は同じ番号(同じ seed)どうしで並びます。
    - 終わった分から一覧に並びます。画像を押すと大きく表示し、← → キーでモデルを、↑ ↓ キーで何枚目かを切り替えられます。
-   - **NSFW の ON/OFF**:OFF のときは否定のプロンプトに `nsfw, nude, explicit` を足し、プロンプトも一般向けに和らげます。ON のときは足さず、文章の表現を和らげずにプロンプトにします(モデルごとの NSFW への対応を比べるため)。否定のプロンプトが効かないモデル(MiniMax-H3-Image・ASTX K2-AniLume)では、プロンプトの内容だけが変わります。MOSS Anime Turbo AIO も否定のプロンプトが効かないので、OFF のときはプロンプトに `safe` を足します。
+   - **NSFW の ON/OFF**:OFF のときは否定のプロンプトに `nsfw, nude, explicit` を足し、プロンプトも一般向けに和らげます。ON のときは足さず、文章の表現を和らげずにプロンプトにします(モデルごとの NSFW への対応を比べるため)。否定のプロンプトが効かないモデル(MiniMax-H3-Image・ASTX K2-AniLume・Krea 2 Turbo)では、プロンプトの内容だけが変わります。MOSS Anime Turbo AIO も否定のプロンプトが効かないので、OFF のときはプロンプトに `safe` を足します。
    - 「プロンプトだけ作る」で先にプロンプトを作って直してから生成することもできます。
    - ComfyUI のサーバーがメンテナンス中(503 で `{"status":"maintenance","retry_after":秒数}` を返す)のときは、そのことを表示し、言われた時間が過ぎたら自動で続けます。
    - 失敗したモデルや、設定を変えたモデルは「作り直す」で、同じ seed・同じプロンプトでそのモデルだけ作り直せます。
@@ -42,7 +43,7 @@ ComfyUI の画像生成モデルを、同じ文章・同じ seed・同じ大き�
      - 画家タグ:`@画家名` をプロンプトに足し、画家ごとの画風を同じ seed で並べます。Turbo LoRA と同時にも使えます。
    - **Anima-Gem-3.8B・Anima Delta Mix 3.8B**
      - 画家タグ:Anima(2B / 2.9B)と同じです。Turbo LoRA は 2.9B 用なので使えません。
-   - **ASTX K2-AniLume**
+   - **ASTX K2-AniLume・Krea 2 Turbo**
      - エンハンサー:テキストエンコーダー(Qwen3-VL)が、書いた文を詳しい英語に書き直してから描きます。指示は、ComfyUI に入っている Krea 2 の公式テンプレート(`image_krea2_turbo_t2i_int8`)から読みます。エンハンサーを使うとき、NSFW が OFF なら一般向けにする指示を足します。
      - 参照画像(試験的):画像を文と一緒にテキストエンコーダーに見せ、色や雰囲気を寄せます。写っている物や場所も混ざり、文が短いと、文に書いた場所より優先されることがあります。専用の LoRA(`krea2_style_reference.safetensors`)を使う公式の画風参照には、まだ対応していません。
      - 「比べる」で、エンハンサーなし・参照画像なし・書いた文のまま、のどれかを同じ seed で並べて描けます。

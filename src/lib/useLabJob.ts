@@ -42,7 +42,7 @@ export function useLabJob(settings: Settings, profile: ModelProfile) {
         signal: ctrl.signal,
         files: resolveFiles(profile, lists),
         sp: resolveSampling(def.sampling!, profile.sampling),
-        negative: withNsfwNegative(negativeOf(profile), nsfw),
+        negative: withNsfwNegative(negativeOf(profile), nsfw, def.negative),
         status: setStatus,
         progress: (p) => setStatus(progressText(p)),
         beforeImage: async () => {

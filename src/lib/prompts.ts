@@ -29,9 +29,10 @@ const NSFW_RULE = {
 /** NSFW を OFF にしたときに、否定のプロンプトの先頭に足す語 */
 export const NSFW_NEGATIVE = "nsfw, nude, explicit";
 
-/** 否定のプロンプトに、NSFW を OFF にしたときの語を足す */
-export function withNsfwNegative(negative: string, nsfw: boolean): string {
-  if (nsfw || !negative.trim()) return negative;
+/** 否定のプロンプトに、NSFW を OFF にしたときの語を足す。usable は、否定のプロンプトが効く種類か(効くなら、空でも足す) */
+export function withNsfwNegative(negative: string, nsfw: boolean, usable: boolean): string {
+  if (nsfw || !usable) return negative;
+  if (!negative.trim()) return NSFW_NEGATIVE;
   return /\bnsfw\b/i.test(negative) ? negative : `${NSFW_NEGATIVE}, ${negative}`;
 }
 

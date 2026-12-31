@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { runGraph, templateText, uploadImage } from "../../lib/comfy";
+import { engineOf, runGraph, templateText, uploadImage } from "../../lib/comfy";
 import { enhancerPrompt, enhancerText, K2_SYSTEM_START, K2_TEMPLATE, k2DrawSize, k2EnhanceGraph, k2Graph, type K2Variant, referenceName, withK2Affixes } from "../../lib/k2";
 import { secondsText } from "../../lib/shots";
 import { useLabJob } from "../../lib/useLabJob";
@@ -16,7 +16,7 @@ interface Result {
   prompts: { label: string; text: string }[];
 }
 
-/** ASTX K2-AniLume の専用ページ。公式のエンハンサーと参照画像を、あり・なしで同じ seed で並べて比べる */
+/** Krea 2 Turbo と ASTX K2-AniLume の専用ページ。公式のエンハンサーと参照画像を、あり・なしで同じ seed で並べて比べる */
 export function K2Lab(props: LabProps) {
   const { settings, profile } = props;
   const job = useLabJob(settings, profile);
@@ -110,12 +110,12 @@ export function K2Lab(props: LabProps) {
       <header className="page-head">
         <h2 className="grow">
           {profile.name}
-          <span className="reading">ASTX K2-AniLume の専用ページ</span>
+          <span className="reading">{engineOf(profile.engine).label} の専用ページ</span>
         </h2>
         <button onClick={props.onOpenSettings}>このモデルの設定</button>
       </header>
       <p className="muted">
-        元の Krea 2 の公式のエンハンサーと、参照画像の効き目を、同じ seed で並べて比べます。ファイルとステップ数、LoRA、前後に足す語句は、このモデルの設定を使います。
+        Krea 2 の公式のエンハンサーと、参照画像の効き目を、同じ seed で並べて比べます。ファイルとステップ数、LoRA、前後に足す語句は、このモデルの設定を使います。
       </p>
 
       <section className="card">

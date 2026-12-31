@@ -26,7 +26,7 @@ export interface CompareState {
 function promptFor(p: ModelProfile, prompts: Run["prompts"], nsfw: boolean) {
   return {
     prompt: withAffixes(withSafeTag(prompts[p.promptStyle] ?? "", engineOf(p.engine).safeTag, nsfw), p),
-    negative: withNsfwNegative(negativeOf(p), nsfw),
+    negative: withNsfwNegative(negativeOf(p), nsfw, engineOf(p.engine).negative),
   };
 }
 
